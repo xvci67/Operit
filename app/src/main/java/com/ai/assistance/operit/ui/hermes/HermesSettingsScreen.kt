@@ -36,15 +36,25 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val P = HermesTokens.Palette
-
 data class HermesSettingsState(
     val apiKey: String,
     val model: String,
     val permission: String,
     val mode: String,
-    val baseUrl: String = ""
+    val baseUrl: String = "",
+    val reasoningEffort: String = "",
+    val maxTokens: Int = 0
 )
+
+/** Providers the user can pick; the address field stays editable for anything else. */
+private data class Provider(val id: String, val title: String, val baseUrl: String)
+
+private val PROVIDERS = listOf(
+    Provider("deepseek", "DeepSeek 官方", "https://api.deepseek.com"),
+    Provider("custom", "自己填地址", "")
+)
+
+private val MODELS = listOf("deepseek-flash", "deepseek-v4-pro")
 
 @Composable
 fun HermesSettingsScreen(
@@ -55,193 +65,225 @@ fun HermesSettingsScreen(
     onSaveBaseUrl: (String) -> Unit,
     onSavePermission: (String) -> Unit,
     onSaveMode: (String) -> Unit,
+    onSaveEffort: (String) -> Unit = {},
+    onSaveMaxTokens: (Int) -> Unit = {},
     onRestart: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
+    val c = HermesTokens.colors(androidx.compose.foundation.isSystemInDarkTheme())
     var key by remember(state.apiKey) { mutableStateOf(state.apiKey) }
     var model by remember(state.model) { mutableStateOf(state.model) }
     var baseUrl by remember(state.baseUrl) { mutableStateOf(state.baseUrl) }
+    var maxTokens by remember(state.maxTokens) { mutableStateOf(if (state.maxTokens > 0) state.maxTokens.toString() else "") }
     var reveal by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
 
     val keyOk = key.trim().length >= 20
+    val provider = if (baseUrl.isBlank() || baseUrl.startsWith("https://api.deepseek.com")) PROVIDERS[0] else PROVIDERS[1]
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
-            .background(P.bg)
+            .background(c.bg)
             .padding(horizontal = 20.dp)
+            .verticalScroll(rememberScrollState())
     ) {
+        Spacer(Modifier.height(14.dp))
+        GroupTitle("服务商", c)
+
+        HermesChoice(
+            options = PROVIDERS.map { Triple(it.id, it.title, it.baseUrl.ifEmpty { "任意兼容地址" }) },
+            selected = provider.id,
+            c = c,
+            onSelect = { id ->
+                val picked = PROVIDERS.first { it.id == id }
+                if (picked.baseUrl.isNotEmpty()) {
+                    baseUrl = picked.baseUrl
+                    onSaveBaseUrl(baseUrl)
+                    note = "接口地址已改成 " + picked.baseUrl
+                }
+            }
+        )
+
+        Spacer(Modifier.height(12.dp))
+        HermesField(
+            label = "接口地址",
+            value = baseUrl,
+            placeholder = "https://api.deepseek.com",
+            secret = false,
+            c = c,
+            onValueChange = { baseUrl = it }
+        )
+        HermesButton(
+            text = "保存接口地址",
+            enabled = true,
+            primary = false,
+            c = c,
+            onClick = {
+                onSaveBaseUrl(baseUrl.trim())
+                note = "接口地址已保存"
+            }
+        )
+
+        Spacer(Modifier.height(22.dp))
+        GroupTitle("密钥", c)
+
+        HermesField(
+            label = "API Key",
+            value = key,
+            placeholder = "sk-...",
+            secret = !reveal,
+            c = c,
+            onValueChange = { key = it }
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "返回",
-                color = P.textMuted,
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .clickable { onBack() }
-                    .padding(vertical = 8.dp, horizontal = 4.dp)
+                text = if (keyOk) "格式看起来对" else "至少 20 位",
+                color = if (keyOk) c.success else c.textFaint,
+                fontSize = 11.5.sp
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = "设置",
-                color = P.text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.width(52.dp))
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-        ) {
-            GroupTitle("密钥")
-
-            HermesField(
-                label = "API Key",
-                value = key,
-                placeholder = "sk-...",
-                secret = !reveal,
-                onValueChange = { key = it }
-            )
-
-            Row(
+                text = if (reveal) "隐藏" else "显示",
+                color = c.primary,
+                fontSize = 12.sp,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (keyOk) "格式看起来对" else "至少 20 位",
-                    color = if (keyOk) P.success else P.textFaint,
-                    fontSize = 11.5.sp
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = if (reveal) "隐藏" else "显示",
-                    color = P.primary,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .clickable { reveal = !reveal }
-                        .padding(horizontal = 4.dp, vertical = 6.dp)
-                )
-            }
-
-            HermesButton(
-                text = "保存密钥",
-                enabled = keyOk,
-                primary = true,
-                onClick = {
-                    onSaveKey(key.trim())
-                    note = "密钥已保存"
-                }
+                    .clickable { reveal = !reveal }
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
             )
-
-            Spacer(Modifier.height(24.dp))
-            GroupTitle("模型")
-
-            HermesField(
-                label = "模型名",
-                value = model,
-                placeholder = "deepseek-v4-flash",
-                secret = false,
-                onValueChange = { model = it }
-            )
-
-            HermesField(
-                label = "接口地址（留空用官方）",
-                value = baseUrl,
-                placeholder = "https://api.deepseek.com",
-                secret = false,
-                onValueChange = { baseUrl = it }
-            )
-
-            HermesButton(
-                text = "保存接口地址",
-                enabled = true,
-                primary = false,
-                onClick = {
-                    onSaveBaseUrl(baseUrl.trim())
-                    note = "接口地址已保存"
-                }
-            )
-
-            HermesButton(
-                text = "保存模型",
-                enabled = model.isNotBlank(),
-                primary = false,
-                onClick = {
-                    onSaveModel(model.trim())
-                    note = "模型已保存"
-                }
-            )
-
-            Spacer(Modifier.height(24.dp))
-            GroupTitle("手机权限")
-
-            HermesChoice(
-                options = listOf(
-                    Triple("STANDARD", "普通", "只能看，不能操作"),
-                    Triple("ACCESSIBILITY", "无障碍", "能看屏、点按、滑屏"),
-                    Triple("ROOT", "Root", "全部能力")
-                ),
-                selected = state.permission,
-                onSelect = { onSavePermission(it) }
-            )
-
-            Spacer(Modifier.height(24.dp))
-            GroupTitle("DSHA 模式")
-
-            HermesChoice(
-                options = listOf(
-                    Triple("plan", "创造模式", "先出方案再动手"),
-                    Triple("read-only", "只读", "能看不能改"),
-                    Triple("workspace-write", "工作区可写", "能改工作区"),
-                    Triple("danger-full-access", "完全访问", "什么都能做")
-                ),
-                selected = state.mode,
-                onSelect = { onSaveMode(it) }
-            )
-
-            Spacer(Modifier.height(28.dp))
-            GroupTitle("引擎")
-
-            HermesButton(
-                text = "重启引擎（改完配置生效）",
-                enabled = true,
-                primary = false,
-                onClick = {
-                    onRestart()
-                    note = "正在重启引擎"
-                }
-            )
-
-            AnimatedVisibility(visible = note.isNotEmpty()) {
-                Text(
-                    text = note,
-                    color = P.textMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-            }
-
-            Spacer(Modifier.height(40.dp))
         }
+
+        HermesButton(
+            text = "保存密钥",
+            enabled = keyOk,
+            primary = true,
+            c = c,
+            onClick = {
+                onSaveKey(key.trim())
+                note = "密钥已保存"
+            }
+        )
+
+        Spacer(Modifier.height(22.dp))
+        GroupTitle("模型", c)
+
+        HermesChoice(
+            options = MODELS.map { Triple(it, it, if (it.contains("pro")) "更强、更贵" else "快、便宜") },
+            selected = if (MODELS.contains(model)) model else "",
+            c = c,
+            onSelect = {
+                model = it
+                onSaveModel(it)
+                note = "模型已改成 $it"
+            }
+        )
+
+        Spacer(Modifier.height(22.dp))
+        GroupTitle("高级", c)
+
+        HermesChoice(
+            options = listOf(
+                Triple("off", "不思考", "最快"),
+                Triple("low", "轻度思考", "默认偏快"),
+                Triple("high", "深入思考", "默认"),
+                Triple("max", "最深思考", "最慢最贵")
+            ),
+            selected = state.reasoningEffort.ifEmpty { "high" },
+            c = c,
+            onSelect = {
+                onSaveEffort(it)
+                note = "思考强度已改，重启引擎后生效"
+            }
+        )
+
+        Spacer(Modifier.height(12.dp))
+        HermesField(
+            label = "最大输出长度（留空用默认）",
+            value = maxTokens,
+            placeholder = "例如 8192",
+            secret = false,
+            c = c,
+            onValueChange = { v -> maxTokens = v.filter { it.isDigit() }.take(7) }
+        )
+        HermesButton(
+            text = "保存最大长度",
+            enabled = true,
+            primary = false,
+            c = c,
+            onClick = {
+                onSaveMaxTokens(maxTokens.toIntOrNull() ?: 0)
+                note = "最大长度已保存，重启引擎后生效"
+            }
+        )
+
+        Spacer(Modifier.height(22.dp))
+        GroupTitle("手机权限", c)
+
+        HermesChoice(
+            options = listOf(
+                Triple("STANDARD", "普通", "只能看，不能操作"),
+                Triple("ACCESSIBILITY", "无障碍", "能看屏、点按、滑屏"),
+                Triple("ROOT", "Root", "全部能力")
+            ),
+            selected = state.permission,
+            c = c,
+            onSelect = { onSavePermission(it) }
+        )
+
+        Spacer(Modifier.height(22.dp))
+        GroupTitle("DSHA 模式", c)
+
+        HermesChoice(
+            options = listOf(
+                Triple("plan", "创造模式", "先出方案再动手"),
+                Triple("read-only", "只读", "能看不能改"),
+                Triple("workspace-write", "工作区可写", "能改工作区"),
+                Triple("danger-full-access", "完全访问", "什么都能做")
+            ),
+            selected = state.mode,
+            c = c,
+            onSelect = { onSaveMode(it) }
+        )
+
+        Spacer(Modifier.height(26.dp))
+        GroupTitle("引擎", c)
+
+        HermesButton(
+            text = if (engineAlive) "重启引擎（改完配置生效）" else "启动引擎",
+            enabled = true,
+            primary = false,
+            c = c,
+            onClick = {
+                onRestart()
+                note = "正在重启引擎"
+            }
+        )
+
+        AnimatedVisibility(visible = note.isNotEmpty()) {
+            Text(
+                text = note,
+                color = c.textMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        }
+
+        Spacer(Modifier.height(48.dp))
     }
 }
 
 @Composable
-private fun GroupTitle(text: String) {
+private fun GroupTitle(text: String, c: HermesTokens.Colors) {
     Text(
         text = text,
-        color = P.textFaint,
+        color = c.textFaint,
         fontSize = 11.sp,
         letterSpacing = 1.2.sp,
         modifier = Modifier.padding(bottom = 10.dp)
@@ -254,27 +296,28 @@ private fun HermesField(
     value: String,
     placeholder: String,
     secret: Boolean,
+    c: HermesTokens.Colors,
     onValueChange: (String) -> Unit
 ) {
     Column {
-        Text(text = label, color = P.textSecondary, fontSize = 12.5.sp)
+        Text(text = label, color = c.textSecondary, fontSize = 12.5.sp)
         Spacer(Modifier.height(6.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(P.surface, RoundedCornerShape(12.dp))
-                .border(1.dp, P.outline, RoundedCornerShape(12.dp))
+                .background(c.surface, RoundedCornerShape(12.dp))
+                .border(1.dp, c.outline, RoundedCornerShape(12.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             if (value.isEmpty()) {
-                Text(text = placeholder, color = P.textFaint, fontSize = 14.sp)
+                Text(text = placeholder, color = c.textFaint, fontSize = 14.sp)
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = TextStyle(color = P.text, fontSize = 14.sp),
-                cursorBrush = SolidColor(P.primary),
+                textStyle = TextStyle(color = c.text, fontSize = 14.sp),
+                cursorBrush = SolidColor(c.primary),
                 visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -287,17 +330,18 @@ private fun HermesButton(
     text: String,
     enabled: Boolean,
     primary: Boolean,
+    c: HermesTokens.Colors,
     onClick: () -> Unit
 ) {
     val fill = when {
-        !enabled -> P.surfaceHigh
-        primary -> P.primary
-        else -> P.surface
+        !enabled -> c.surfaceHigh
+        primary -> c.primary
+        else -> c.surface
     }
     val ink = when {
-        !enabled -> P.textFaint
-        primary -> P.bg
-        else -> P.text
+        !enabled -> c.textFaint
+        primary -> c.bg
+        else -> c.text
     }
     Box(
         modifier = Modifier
@@ -305,7 +349,7 @@ private fun HermesButton(
             .fillMaxWidth()
             .height(44.dp)
             .background(fill, RoundedCornerShape(12.dp))
-            .border(1.dp, if (primary && enabled) P.primary else P.outline, RoundedCornerShape(12.dp))
+            .border(1.dp, if (primary && enabled) c.primary else c.outline, RoundedCornerShape(12.dp))
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -317,6 +361,7 @@ private fun HermesButton(
 private fun HermesChoice(
     options: List<Triple<String, String, String>>,
     selected: String,
+    c: HermesTokens.Colors,
     onSelect: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -325,8 +370,8 @@ private fun HermesChoice(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (on) P.primaryDeep else P.surface, RoundedCornerShape(12.dp))
-                    .border(1.dp, if (on) P.primaryLine else P.outline, RoundedCornerShape(12.dp))
+                    .background(if (on) c.primaryDeep else c.surface, RoundedCornerShape(12.dp))
+                    .border(1.dp, if (on) c.primaryLine else c.outline, RoundedCornerShape(12.dp))
                     .clickable { onSelect(id) }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -334,13 +379,13 @@ private fun HermesChoice(
                 Box(
                     modifier = Modifier
                         .size(7.dp)
-                        .background(if (on) P.primary else P.outlineStrong, CircleShape)
+                        .background(if (on) c.primary else c.outlineStrong, CircleShape)
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = title, color = P.text, fontSize = 14.sp)
+                    Text(text = title, color = c.text, fontSize = 14.sp)
                     Spacer(Modifier.height(2.dp))
-                    Text(text = desc, color = P.textMuted, fontSize = 11.5.sp)
+                    Text(text = desc, color = c.textMuted, fontSize = 11.5.sp)
                 }
             }
         }

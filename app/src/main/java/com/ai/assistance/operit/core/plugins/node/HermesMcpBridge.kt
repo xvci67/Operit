@@ -273,6 +273,36 @@ class HermesMcpBridge(private val context: Context, private val port: Int) {
                 "已发通知"
             }
 
+            "type_text" -> {
+                val text = args.optString("text")
+                if (text.isEmpty()) "失败：没有要输入的文字"
+                else if (a.typeText(text)) "已输入" else "失败：没有找到输入框，先点一下输入框"
+            }
+
+            "long_press" -> {
+                val x = args.optInt("x", -1)
+                val y = args.optInt("y", -1)
+                if (x < 0 || y < 0) "失败：缺少坐标"
+                else if (a.longPress(x, y)) "已长按 ($x,$y)" else "失败：长按没生效"
+            }
+
+            "press_key" -> {
+                val id = when (args.optString("key").lowercase()) {
+                    "back" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
+                    "home" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
+                    "recents" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS
+                    "notifications" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+                    else -> -1
+                }
+                if (id < 0) "失败：key 只能是 back / home / recents / notifications"
+                else if (a.globalAction(id)) "已按 " + args.optString("key") else "失败：按键没生效"
+            }
+
+            "get_current_app" -> JSONObject().apply {
+                put("package", a.currentPackage())
+                put("activity", a.currentActivity())
+            }.toString()
+
             "get_notifications" -> {
                 val limit = args.optInt("limit", 20)
                 val list = com.ai.assistance.operit.core.hermes.HermesNotificationListener.recent(limit)
@@ -393,6 +423,29 @@ class HermesMcpBridge(private val context: Context, private val port: Int) {
                 "get_notifications",
                 "读取通知栏里的通知。",
                 listOf(Param("limit", "number", "最多返回几条", false))
+            ),
+            PhoneTool(
+                "type_text",
+                "往当前有焦点的输入框里打字。点完输入框再用。",
+                listOf(Param("text", "string", "要输入的文字", true))
+            ),
+            PhoneTool(
+                "long_press",
+                "长按屏幕上的一个坐标（复制、弹出菜单）。",
+                listOf(
+                    Param("x", "number", "横坐标", true),
+                    Param("y", "number", "纵坐标", true)
+                )
+            ),
+            PhoneTool(
+                "press_key",
+                "按系统导航键：back 返回、home 主页、recents 最近任务、notifications 下拉通知栏。",
+                listOf(Param("key", "string", "back / home / recents / notifications", true))
+            ),
+            PhoneTool(
+                "get_current_app",
+                "看当前前台是哪个应用、哪个界面。",
+                emptyList()
             ),
             PhoneTool(
                 "send_notification",

@@ -5,8 +5,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,13 +33,14 @@ class HermesShellActivity : ComponentActivity() {
 
     private var engineAlive by mutableStateOf(false)
     private var channelReady by mutableStateOf(false)
-    private var showSettings by mutableStateOf(false)
     private var settings by mutableStateOf(
         HermesSettingsState(apiKey = "", model = "", permission = "STANDARD", mode = "danger-full-access")
     )
 
     /** 0 欢迎页 · 1 首次引导 · 2 主界面 */
     private var stage by mutableStateOf(0)
+
+    private var splashDone by mutableStateOf(false)
 
     private var foreground by mutableStateOf(false)
 
@@ -93,13 +94,16 @@ class HermesShellActivity : ComponentActivity() {
                     onSaveKey = { HermesSettingsStore.setKey(this, it) },
                     onFinish = {
                         HermesOnboardingStore.markDone(this)
+                        settings = readSettings()
                         stage = 2
                     }
                 )
 
-                showSettings -> HermesSettingsScreen(
-                    state = settings,
+                else -> HermesMainScreen(
+                    chat = chat,
                     engineAlive = engineAlive,
+                    channelReady = channelReady,
+                    settings = settings,
                     onSaveKey = { k ->
                         HermesSettingsStore.setKey(this, k)
                         settings = readSettings()
@@ -120,19 +124,23 @@ class HermesShellActivity : ComponentActivity() {
                         HermesSettingsStore.setMode(this, m)
                         settings = readSettings()
                     },
-                    onRestart = { restartEngine() },
-                    onBack = { showSettings = false }
-                )
-
-                else -> HermesMainScreen(
-                    chat = chat,
-                    engineAlive = engineAlive,
-                    channelReady = channelReady,
-                    onRestart = { restartEngine() },
-                    onOpenSettings = {
+                    onSaveEffort = { e ->
+                        HermesSettingsStore.setEffort(this, e)
                         settings = readSettings()
-                        showSettings = true
-                    }
+                    },
+                    onSaveMaxTokens = { n ->
+                        HermesSettingsStore.setMaxTokens(this, n)
+                        settings = readSettings()
+                    },
+                    onRestart = { restartEngine() }
+                )
+            }
+
+            if (!splashDone) {
+                HermesSplash(
+                    flyToHeader = stage == 2,
+                    appReady = true,
+                    onFinished = { splashDone = true }
                 )
             }
         }
@@ -167,7 +175,9 @@ class HermesShellActivity : ComponentActivity() {
             model = v.model,
             permission = v.androidPermission.ifEmpty { "STANDARD" },
             mode = v.dshMode.ifEmpty { "danger-full-access" },
-            baseUrl = v.baseUrl
+            baseUrl = v.baseUrl,
+            reasoningEffort = v.reasoningEffort,
+            maxTokens = v.maxTokens
         )
     }
 

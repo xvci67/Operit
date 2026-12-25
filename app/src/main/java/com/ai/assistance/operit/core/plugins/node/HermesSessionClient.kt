@@ -14,6 +14,9 @@ class HermesTurn(
 ) {
     @Volatile
     var finished = false
+
+    @Volatile
+    var requestId: Int = -1
 }
 
 object HermesSessionClient {
@@ -32,7 +35,12 @@ object HermesSessionClient {
 
     private val pendingLines = java.util.concurrent.LinkedBlockingQueue<String>()
 
+    private val connectionEpoch = java.util.concurrent.atomic.AtomicLong(0)
+
     fun isReady(): Boolean = ready
+
+    /** Changes every time a fresh engine process is attached. */
+    fun epoch(): Long = connectionEpoch.get()
 
     fun attach(proc: Process, reader: java.io.BufferedReader, w: BufferedWriter) {
         writer = w
@@ -48,6 +56,7 @@ object HermesSessionClient {
                 failAll("引擎输出通道关闭")
             }
         }, "hermes-session-reader").start()
+        connectionEpoch.incrementAndGet()
         Thread({
             try {
                 while (true) {
@@ -97,23 +106,35 @@ object HermesSessionClient {
         return id
     }
 
-    fun startTurn(sessionId: String, text: String, onEvent: (JSONObject) -> Unit, onDone: (String) -> Unit): Boolean {
+    fun startTurn(
+        sessionId: String,
+        text: String,
+        onEvent: (JSONObject) -> Unit,
+        onDone: (String) -> Unit,
+        attachments: List<HermesAttachment> = emptyList()
+    ): Boolean {
         if (!ready) return false
         val turn = HermesTurn(sessionId, onEvent, onDone)
         turns[sessionId] = turn
+        val blocks = org.json.JSONArray()
+        if (text.isNotEmpty()) {
+            blocks.put(JSONObject().apply {
+                put("type", "text")
+                put("text", text)
+            })
+        }
+        for (a in attachments) {
+            blocks.put(JSONObject().apply {
+                put("type", "image")
+                put("mimeType", a.mimeType)
+                put("data", android.util.Base64.encodeToString(a.data, android.util.Base64.NO_WRAP))
+            })
+        }
         val params = JSONObject().apply {
             put("sessionId", sessionId)
-            put(
-                "contentBlocks",
-                org.json.JSONArray().put(
-                    JSONObject().apply {
-                        put("type", "text")
-                        put("text", text)
-                    }
-                )
-            )
+            put("contentBlocks", blocks)
         }
-        sendRequest("session/prompt", params)
+        turn.requestId = sendRequest("session/prompt", params)
         return true
     }
 
@@ -130,6 +151,18 @@ object HermesSessionClient {
         val obj = try {
             JSONObject(line)
         } catch (_: Throwable) {
+            return
+        }
+        val errorObj = obj.optJSONObject("error")
+        if (errorObj != null) {
+            val id = obj.optInt("id", -1)
+            val failed = turns.values.firstOrNull { it.requestId == id } ?: return
+            if (!failed.finished) {
+                failed.finished = true
+                turns.remove(failed.sessionId)
+                val message = errorObj.optString("message").ifEmpty { errorObj.toString() }
+                runCatching { failed.onDone("请求失败：" + message) }
+            }
             return
         }
         val method = obj.optString("method")

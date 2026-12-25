@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 
 export const name = 'hermes-stream-relay';
-export const using = [];
+export const inject = [];
 export const Config = null;
 
 let server = null;
@@ -65,4 +65,4 @@ export function apply(ctx, config) {
   });
 }
 
-export default { name, using, Config, apply };
+export default { name, inject, Config, apply };

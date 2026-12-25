@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ai.assistance.operit.core.plugins.node.HermesAttachment
 import com.ai.assistance.operit.core.plugins.node.HermesEngine
 import com.ai.assistance.operit.core.plugins.node.HermesSessionClient
 import com.ai.assistance.operit.core.plugins.node.HermesStreamClient
@@ -16,9 +17,9 @@ import java.util.concurrent.atomic.AtomicInteger
 sealed interface HermesItem {
     val id: Int
 
-    data class FromUser(override val id: Int, val text: String) : HermesItem
+    data class FromUser(override val id: Int, val text: String, val images: List<String> = emptyList()) : HermesItem
     data class Reply(override val id: Int, val text: String) : HermesItem
-    data class Thought(override val id: Int, val text: String) : HermesItem
+    data class Thought(override val id: Int, val text: String, val done: Boolean = false) : HermesItem
     data class Tool(
         override val id: Int,
         val name: String,
@@ -51,7 +52,13 @@ sealed interface HermesItem {
 
 data class TodoLine(val text: String, val done: Boolean)
 
-class HermesChat(val sessionId: String) {
+class HermesChat(var sessionId: String) {
+
+    private var engineEpoch: Long = 0L
+
+    private val pendingAttachments = mutableStateListOf<HermesAttachment>()
+
+    val attachments: List<HermesAttachment> get() = pendingAttachments
 
     val items = mutableStateListOf<HermesItem>()
 
@@ -74,8 +81,17 @@ class HermesChat(val sessionId: String) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post { block() }
     }
 
-    fun say(text: String) {
-        items.add(HermesItem.FromUser(nextId(), text))
+    fun attach(attachment: HermesAttachment) {
+        if (pendingAttachments.size >= 4) return
+        pendingAttachments.add(attachment)
+    }
+
+    fun detach(attachment: HermesAttachment) {
+        pendingAttachments.remove(attachment)
+    }
+
+    fun say(text: String, images: List<String> = emptyList()) {
+        items.add(HermesItem.FromUser(nextId(), text, images))
     }
 
     fun note(text: String, bad: Boolean = false) {
@@ -84,13 +100,21 @@ class HermesChat(val sessionId: String) {
 
     fun send(raw: String) {
         val text = raw.trim()
-        if (text.isEmpty() || busy) return
+        if ((text.isEmpty() && pendingAttachments.isEmpty()) || busy) return
         if (!HermesSessionClient.isReady()) {
             note(if (HermesEngine.isRunning()) "引擎还在启动，稍等一下" else "引擎没有在跑", bad = true)
             return
         }
 
-        say(text)
+        val epoch = HermesSessionClient.epoch()
+        if (epoch != engineEpoch) {
+            engineEpoch = epoch
+            sessionId = "hermes-" + System.currentTimeMillis()
+        }
+
+        val sent = pendingAttachments.toList()
+        pendingAttachments.clear()
+        say(text, sent.map { it.path })
         busy = true
         sawText = false
         sawThought = false
@@ -99,7 +123,8 @@ class HermesChat(val sessionId: String) {
             sessionId = sessionId,
             text = text,
             onEvent = { event -> onEvent(event) },
-            onDone = { reason -> ui { finish(reason) } }
+            onDone = { reason -> ui { finish(reason) } },
+            attachments = sent
         )
         if (!started) {
             busy = false
@@ -122,6 +147,7 @@ class HermesChat(val sessionId: String) {
     private fun finish(reason: String) {
         if (!busy) return
         busy = false
+        closeThought()
         stream?.stop()
         stream = null
         if (reason.isNotEmpty()) note(reason)
@@ -292,6 +318,7 @@ class HermesChat(val sessionId: String) {
     }
 
     private fun appendReply(delta: String) {
+        closeThought()
         val last = items.lastOrNull()
         if (last is HermesItem.Reply) {
             items[items.lastIndex] = last.copy(text = last.text + delta)
@@ -302,7 +329,7 @@ class HermesChat(val sessionId: String) {
 
     private fun appendThought(delta: String) {
         val last = items.lastOrNull()
-        if (last is HermesItem.Thought) {
+        if (last is HermesItem.Thought && !last.done) {
             items[items.lastIndex] = last.copy(text = last.text + delta)
         } else {
             items.add(HermesItem.Thought(nextId(), delta))
@@ -311,6 +338,7 @@ class HermesChat(val sessionId: String) {
 
     private fun appendMessage(message: Any?) {
         if (sawText) return
+        closeThought()
         val text = when (message) {
             is JSONObject -> blocksToText(message.opt("content"))
             is JSONArray -> blocksToText(message)
@@ -348,4 +376,20 @@ class HermesChat(val sessionId: String) {
     }
 
     private val openCalls = HashMap<String, Int>()
+
+    private val typedIds = HashSet<Int>()
+
+    /** The UI reports a reply once its characters have been revealed. */
+    fun isTyped(id: Int): Boolean = typedIds.contains(id)
+
+    fun markTyped(id: Int) {
+        typedIds.add(id)
+    }
+
+    private fun closeThought() {
+        val idx = items.indexOfLast { it is HermesItem.Thought && !it.done }
+        if (idx < 0) return
+        val cur = items[idx]
+        if (cur is HermesItem.Thought) items[idx] = cur.copy(done = true)
+    }
 }

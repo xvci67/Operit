@@ -117,14 +117,25 @@ object HermesEngine {
         val home = File(context.filesDir, "hermes/dsh-home")
         val f = File(home, ".credentials.yaml")
         runCatching {
-            if (f.isFile) {
-                val text = f.readText()
-                if (text.contains("DEEPSEEK_API_KEY")) return@runCatching
-            }
             home.mkdirs()
-            f.writeText("version: 1\nrefs:\n  DEEPSEEK_API_KEY: " + key.trim() + "\n")
+            val body = "version: 1\nrefs:\n  DEEPSEEK_API_KEY: " + key.trim() + "\n"
+            if (f.isFile && f.readText() == body) {
+                restrictToOwner(f)
+                return@runCatching
+            }
+            f.writeText(body)
+            restrictToOwner(f)
             note(context, "密钥已写入凭证文件（界面可改）")
         }.onFailure { note(context, "凭证文件写入失败：" + it.javaClass.simpleName) }
+    }
+
+    /** DSHA refuses to load a credentials file that is readable beyond its owner. */
+    private fun restrictToOwner(f: File) {
+        f.setReadable(false, false)
+        f.setWritable(false, false)
+        f.setExecutable(false, false)
+        f.setReadable(true, true)
+        f.setWritable(true, true)
     }
 
     /** 把 config.json 里的 androidPermission 写进系统偏好，决定手机工具用哪套实现。 */
@@ -273,7 +284,7 @@ object HermesEngine {
             """["@deepseek-ai/dsh-base","@deepseek-ai/dsh-sdk-app"]"""
         }
         File(prof, "package.json").writeText(
-            """{"name":"dsh-profile-$PROFILE","private":true,"dependencies":{},""" +
+            """{"name":"dsh-profile-$PROFILE","version":"0.0.0","private":true,"dependencies":{},""" +
                 """"dsh":{"profile":{"bundles":$bundles}}}"""
         )
         File(prof, "cordis.yml").writeText("[]\n")
@@ -321,11 +332,13 @@ object HermesEngine {
     private fun ensureAgentsMd(context: Context) {
         val home = File(context.filesDir, "hermes/dsh-home")
         val f = File(home, "AGENTS.md")
-        if (f.exists()) return
+        val stamp = "hermes-agents-v2"
+        if (f.exists() && runCatching { f.readText() }.getOrDefault("").contains(stamp)) return
         runCatching {
             home.mkdirs()
             f.writeText(
-                "# This device\n\n" +
+                "<!-- " + stamp + " -->\n" +
+                    "# This device\n\n" +
                     "This is an **Android phone**, not a desktop. You run inside the Hermes app.\n\n" +
                     "- Shell is Android's `/system/bin/sh`: GNU tools are mostly missing, there is no apt,\n" +
                     "  and no sudo unless the user granted root.\n" +
@@ -334,8 +347,11 @@ object HermesEngine {
                     "## Phone tools (MCP server `phone`)\n\n" +
                     "- `get_page_info` reads the current screen: visible text plus control positions.\n" +
                     "  Always do this before tapping, because positions change between screens.\n" +
-                    "- `tap(x, y)` and `swipe(x1, y1, x2, y2, duration)` act on those positions.\n" +
-                    "- `capture_screenshot` saves the screen to a file.\n" +
+                    "- `tap(x, y)`, `long_press(x, y)` and `swipe(x1, y1, x2, y2, duration)` act on those positions.\n" +
+                    "- `type_text(text)` writes into the focused input; tap the field first.\n" +
+                    "- `press_key(key)` sends back / home / recents / notifications.\n" +
+                    "- `get_current_app()` tells you which app and screen are in front.\n" +
+                    "- `capture_screenshot` saves the screen to a file; you cannot view the image yourself.\n" +
                     "- `start_app(package_name)` and `list_installed_apps` handle apps.\n" +
                     "- `get_notifications` and `send_notification` handle the notification shade.\n\n" +
                     "Read the screen, act, then read it again to confirm the result.\n"
@@ -409,11 +425,11 @@ object HermesEngine {
         } catch (_: Throwable) {
         }
         val scanned = scanDatastoreKey(context)
-        return scanned to "deepseek-v4-flash"
+        return scanned to HermesConfig.DEFAULT_MODEL
     }
 
     private fun modelOf(name: String): String =
-        if (name.contains("pro", ignoreCase = true)) "deepseek-v4-pro" else "deepseek-v4-flash"
+        if (name.contains("pro", ignoreCase = true)) "deepseek-v4-pro" else HermesConfig.DEFAULT_MODEL
 
     private fun scanDatastoreKey(context: Context): String {
         val dir = File(context.filesDir, "datastore")
@@ -623,6 +639,9 @@ object HermesEngine {
             put("provider", "deepseek-official")
             put("model", HermesConfig.load(context).model.ifEmpty { operitConfig(context).second })
             put("cwd", work.absolutePath)
+            val cfg = HermesConfig.load(context)
+            if (cfg.reasoningEffort.isNotEmpty()) put("reasoningEffort", cfg.reasoningEffort)
+            if (cfg.maxTokens > 0) put("maxTokens", cfg.maxTokens)
             put("sessionId", "operit-init")
         }
         send(

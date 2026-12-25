@@ -15,7 +15,8 @@ object HermesConfig {
 
     private const val TAG = "HermesConfig"
 
-    const val DEFAULT_MODEL = "deepseek-v4-flash"
+    /** Catalogue id of the DSHA route; the bare "v4-flash" alias is not registered. */
+    const val DEFAULT_MODEL = "deepseek-flash"
 
     /** 空串表示「文件没写这一项」，此时不覆盖已有的设置。 */
     const val DEFAULT_PERMISSION = ""
@@ -28,7 +29,9 @@ object HermesConfig {
         val dshMode: String,
         val autostart: Boolean,
         val uiMode: String,
-        val baseUrl: String
+        val baseUrl: String,
+        val reasoningEffort: String = "",
+        val maxTokens: Int = 0
     )
 
     @Volatile
@@ -62,16 +65,24 @@ object HermesConfig {
         var autostart = true
         var uiMode = "native"
         var baseUrl = ""
+        var effort = ""
+        var maxTokens = 0
         var found = false
 
-        // sdcard 在前：用户改的是那份；私有目录那份只是权限丢了时的后备
-        // 任何一条取路径失败（比如 Context 还没挂上）都不能让整个读取炸掉
+        // The public copy the user edits comes first, private fallbacks after it.
+        // A stale fallback must not hide a key that another file still provides, so
+        // every readable file is consulted for the key while the first readable one
+        // supplies the remaining fields.
         val candidates = ArrayList<File>()
         runCatching { candidates.add(file(context)) }
         runCatching {
             context.getExternalFilesDir(null)?.let { candidates.add(File(it, "config.json")) }
         }
-        runCatching { candidates.add(File(context.filesDir, "hermes/config.json")) }
+        val mirror = File(context.filesDir, "hermes/config.json")
+        runCatching { candidates.add(mirror) }
+
+        var primary: File? = null
+        var primaryText = ""
         for (f in candidates) {
             val text = try {
                 if (!f.isFile) continue
@@ -80,23 +91,35 @@ object HermesConfig {
                 continue
             }
             val obj = runCatching { JSONObject(text) }.getOrNull() ?: continue
-            apiKey = obj.optString("apiKey").trim()
-            model = obj.optString("model").trim().ifEmpty { DEFAULT_MODEL }
-            permission = obj.optString("androidPermission").trim().uppercase().ifEmpty { DEFAULT_PERMISSION }
-            mode = obj.optString("dshMode").trim().ifEmpty { DEFAULT_MODE }
-            autostart = obj.optBoolean("engineAutostart", true)
-            uiMode = obj.optString("uiMode").trim().lowercase().ifEmpty { "native" }
-            baseUrl = obj.optString("baseUrl").trim()
-            AppLogger.i(TAG, "读到配置：" + f.absolutePath)
-            found = true
-            if (f.absolutePath != File(context.filesDir, "hermes/config.json").absolutePath) {
+            if (primary == null) {
+                primary = f
+                primaryText = text
+                model = obj.optString("model").trim().ifEmpty { DEFAULT_MODEL }
+                permission = obj.optString("androidPermission").trim().uppercase().ifEmpty { DEFAULT_PERMISSION }
+                mode = obj.optString("dshMode").trim().ifEmpty { DEFAULT_MODE }
+                autostart = obj.optBoolean("engineAutostart", true)
+                uiMode = obj.optString("uiMode").trim().lowercase().ifEmpty { "native" }
+                baseUrl = obj.optString("baseUrl").trim()
+                effort = obj.optString("reasoningEffort").trim().lowercase()
+                maxTokens = obj.optInt("maxTokens", 0)
+                found = true
+            }
+            if (apiKey.isEmpty()) apiKey = obj.optString("apiKey").trim()
+        }
+
+        val picked = primary
+        if (picked != null) {
+            AppLogger.i(TAG, "读到配置：" + picked.absolutePath)
+            if (picked.absolutePath != mirror.absolutePath) {
                 runCatching {
-                    val keep = File(context.filesDir, "hermes/config.json")
-                    keep.parentFile?.mkdirs()
-                    keep.writeText(text)
+                    val merged = JSONObject(primaryText)
+                    if (merged.optString("apiKey").trim().isEmpty() && apiKey.isNotEmpty()) {
+                        merged.put("apiKey", apiKey)
+                    }
+                    mirror.parentFile?.mkdirs()
+                    mirror.writeText(merged.toString(2))
                 }
             }
-            break
         }
 
         if (!found) {
@@ -104,7 +127,9 @@ object HermesConfig {
         }
         if (permission.isNotEmpty() && !validPermission(permission)) permission = DEFAULT_PERMISSION
         if (uiMode != "web") uiMode = "native"
-        return Values(apiKey, model, permission, mode, autostart, uiMode, baseUrl)
+        if (!validEffort(effort)) effort = ""
+        if (maxTokens < 0) maxTokens = 0
+        return Values(apiKey, model, permission, mode, autostart, uiMode, baseUrl, effort, maxTokens)
     }
 
     private fun defaultDocument(): String =
@@ -112,14 +137,22 @@ object HermesConfig {
         {
           "_说明": "改完要重启引擎才生效；apiKey 留空则继续读 hermes-key.txt",
           "apiKey": "",
-          "model": "deepseek-v4-flash",
+          "model": "deepseek-flash",
           "androidPermission": "ACCESSIBILITY",
           "dshMode": "danger-full-access",
           "engineAutostart": true,
           "uiMode": "native",
-          "baseUrl": ""
+          "baseUrl": "",
+          "reasoningEffort": "",
+          "maxTokens": 0
         }
         """.trimIndent() + "\n"
+
+    /** DSHA accepts exactly these reasoning efforts on the DeepSeek route. */
+    fun validEffort(name: String): Boolean = when (name) {
+        "off", "low", "high", "max" -> true
+        else -> false
+    }
 
     fun validPermission(name: String): Boolean = when (name) {
         "STANDARD", "ACCESSIBILITY", "DEBUGGER", "ADMIN", "ROOT" -> true

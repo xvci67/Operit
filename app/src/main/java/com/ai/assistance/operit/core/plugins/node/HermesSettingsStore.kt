@@ -23,6 +23,8 @@ object HermesSettingsStore {
             put("engineAutostart", v.autostart)
             put("uiMode", v.uiMode)
             put("baseUrl", v.baseUrl)
+            put("reasoningEffort", v.reasoningEffort)
+            put("maxTokens", v.maxTokens)
         }
     }
 
@@ -61,6 +63,18 @@ object HermesSettingsStore {
         return save(context, v)
     }
 
+    fun setEffort(context: Context, effort: String): Boolean {
+        val v = snapshot(context)
+        v.put("reasoningEffort", effort)
+        return save(context, v)
+    }
+
+    fun setMaxTokens(context: Context, tokens: Int): Boolean {
+        val v = snapshot(context)
+        v.put("maxTokens", tokens)
+        return save(context, v)
+    }
+
     fun setBaseUrl(context: Context, url: String): Boolean {
         val v = snapshot(context)
         v.put("baseUrl", url.trim())
@@ -89,8 +103,14 @@ object HermesSettingsStore {
     private fun writeCredentials(context: Context, key: String) {
         val home = File(context.filesDir, "hermes/dsh-home")
         home.mkdirs()
-        File(home, ".credentials.yaml").writeText(
+        val f = File(home, ".credentials.yaml")
+        f.writeText(
             "version: 1\nrefs:\n  DEEPSEEK_API_KEY: " + key.trim() + "\n"
         )
+        f.setReadable(false, false)
+        f.setWritable(false, false)
+        f.setExecutable(false, false)
+        f.setReadable(true, true)
+        f.setWritable(true, true)
     }
 }

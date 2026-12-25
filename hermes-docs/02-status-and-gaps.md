@@ -149,3 +149,26 @@ Operit 那套依赖外部配套 App 的老路（那个 App 不存在）→ 直�
 
 **设备命令通道目前是断的**（`adb-shell` 报 `DEVICE_CHANNEL_UNAVAILABLE`），
 读写手机文件得靠 `/app/*` 接口或直接访问 `/storage/emulated/0`。
+
+---
+
+## 八、打断之后按「继续」会怎样（读 DSHA 源码得出的，**待实测**）
+
+结论：**会带上**。前面对话、包括被打断那一轮的思考，下一轮都在。
+
+| 情况 | DSHA 的行为 |
+|---|---|
+| 打断在「思考/说话」中途 | 已经吐出来的思考和文字**存成一条助手消息**，标记 `interrupted: true`；**工具调用块丢掉**（工具还没执行，不能伪造结果） |
+| 打断在「工具执行中」 | 已经开始的调用会补上合成结果（`TOOL_OUTCOME_UNKNOWN` / `TOOL_NOT_STARTED`），保证历史不缺项 |
+| 下一轮发「继续」 | 就是一条普通用户消息，同一会话。`session.deriveMessages()` 把整条消息面全发出去，前面所有轮次都在 |
+| 例外：上下文压缩 | 触发压缩时，**较早的历史被换成一条摘要**，被覆盖的那部分就不在上下文里了（本地 jsonl 日志仍在，界面上还能翻到） |
+
+**实现位置**：`dsh-agent-loop`（abort 分支，`live.interruptedBlocks()`）、
+`dsh-llm/lib/types/assembler.js`（只保留 text/reasoning）、`dsh-session`（`interruptedTurnClosers`）、
+`dsh-llm-deepseek`（用 `https://api.deepseek.com/anthropic` 的 Messages API，把 thinking 块原样带回去）。
+
+### ⚠ 一个没验证的风险
+
+思考块回传时**要带 signature**（`dsh-llm-deepseek` 里 `validateReplay` → `thinking.signature`）。
+打断时签名可能还没收到，那块思考会**不带签名**发过去。服务商大概率不接受，**下一轮可能直接报错**。
+→ 实测时专门试一次：**思考到一半打断，再发「继续」**，看会不会报错、报什么。

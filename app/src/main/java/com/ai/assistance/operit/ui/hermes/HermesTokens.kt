@@ -50,6 +50,67 @@ object HermesTokens {
         val danger = Color(0xFFC73832)
     }
 
+    /** Every colour role the chat surface needs, in one value class. */
+    data class Colors(
+        val bg: Color,
+        val bgDeep: Color,
+        val surface: Color,
+        val surfaceHigh: Color,
+        val outline: Color,
+        val outlineStrong: Color,
+        val text: Color,
+        val textSecondary: Color,
+        val textMuted: Color,
+        val textFaint: Color,
+        val primary: Color,
+        val primaryHi: Color,
+        val primaryDeep: Color,
+        val primaryLine: Color,
+        val danger: Color,
+        val success: Color
+    )
+
+    private val darkColors = Colors(
+        bg = Color(0xFF0B0C0E),
+        bgDeep = Color(0xFF07080A),
+        surface = Color(0xFF111316),
+        surfaceHigh = Color(0xFF181A1E),
+        outline = Color(0xFF25282D),
+        outlineStrong = Color(0xFF33373D),
+        text = Color(0xFFECEEF2),
+        textSecondary = Color(0xFFA2A8B2),
+        textMuted = Color(0xFF6A7079),
+        textFaint = Color(0xFF454A52),
+        primary = Color(0xFF4D8DFF),
+        primaryHi = Color(0xFF7FB0FF),
+        primaryDeep = Color(0xFF132038),
+        primaryLine = Color(0xFF2A4B85),
+        danger = Color(0xFFE5534B),
+        success = Color(0xFF3FB27F)
+    )
+
+    private val lightColors = Colors(
+        bg = Color(0xFFF4F6FA),
+        bgDeep = Color(0xFFEAEDF3),
+        surface = Color(0xFFFFFFFF),
+        surfaceHigh = Color(0xFFE8ECF3),
+        outline = Color(0xFFD5DBE6),
+        outlineStrong = Color(0xFFB9C2D1),
+        text = Color(0xFF12161C),
+        textSecondary = Color(0xFF49525F),
+        textMuted = Color(0xFF76808E),
+        textFaint = Color(0xFFA3ACB9),
+        primary = Color(0xFF2F7CF6),
+        primaryHi = Color(0xFF1D5FCC),
+        primaryDeep = Color(0xFFE2ECFF),
+        primaryLine = Color(0xFF9CC0FA),
+        danger = Color(0xFFC73832),
+        success = Color(0xFF2E9E6B)
+    )
+
+    /** Dark theme by default; the light set follows the system setting. */
+    fun colors(dark: Boolean): Colors = if (dark) darkColors else lightColors
+
     object Radius {
         val xs: Dp = 8.dp
         val sm: Dp = 12.dp
