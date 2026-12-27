@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -47,7 +48,8 @@ import androidx.compose.ui.unit.dp
  * ## Sweep
  *
  * Plays once, the moment the composer first appears after entering the chat
- * page, travelling horizontally across the composer width. Never loops.
+ * page, travelling diagonally from the top-left corner to the bottom-right
+ * corner of the composer. Never loops.
  *
  * Both the liquid and the sweep are drawn inside a single `drawWithContent`,
  * so they cost no extra layout.
@@ -147,31 +149,41 @@ fun HermesGlassInput(
                     size = Size(w, 1.dp.toPx())
                 )
 
-                // first-appearance sweep: stays inside the composer width
+                // first-appearance sweep: a diagonal band travelling from the top-left
+                // corner to the bottom-right corner of the composer, clipped by the box
                 val p = sweep.value
                 if (p in 0f..1f) {
-                    val sweepW = w * 0.46f
-                    val x = -sweepW + (w + sweepW) * p
+                    val bandW = w * 0.46f
+                    val half = bandW / 2f
+                    val reach = (w + h) * 0.7071f      // composer extent along the travel direction
+                    val span = reach + bandW           // full travel so the band enters and leaves completely
+                    val travel = -span / 2f + span * p
+                    val len = w + h
                     val env = when {
                         p < 0.12f -> p / 0.12f
                         p > 0.88f -> (1f - p) / 0.12f
                         else -> 1f
                     }
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color(0xFFBED6FF).copy(alpha = 0.10f * env),
-                                Color(0xFFE2EEFF).copy(alpha = 0.55f * env),
-                                Color(0xFFBED6FF).copy(alpha = 0.10f * env),
-                                Color.Transparent
+                    withTransform({
+                        rotate(degrees = 45f, pivot = center)
+                        translate(left = travel)
+                    }) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color(0xFFBED6FF).copy(alpha = 0.10f * env),
+                                    Color(0xFFE2EEFF).copy(alpha = 0.55f * env),
+                                    Color(0xFFBED6FF).copy(alpha = 0.10f * env),
+                                    Color.Transparent
+                                ),
+                                startX = -half,
+                                endX = half
                             ),
-                            startX = x,
-                            endX = x + sweepW
-                        ),
-                        topLeft = Offset(x, 0f),
-                        size = Size(sweepW, h)
-                    )
+                            topLeft = Offset(-half, -len),
+                            size = Size(bandW, len * 2f)
+                        )
+                    }
                 }
 
                 drawContent()
