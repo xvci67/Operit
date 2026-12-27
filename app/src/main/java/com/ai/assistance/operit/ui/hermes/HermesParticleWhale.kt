@@ -2,13 +2,8 @@ package com.ai.assistance.operit.ui.hermes
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -17,23 +12,23 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** 星光只从散点直接汇成鲸鱼，不经过中心圆、光环或其他中间图形。 */
+/**
+ * Starlight gathers straight from scattered points into the whale, with no
+ * centre circle, ring, or other intermediate shape.
+ *
+ * The chat page shows only this gather-then-solidify effect: no icon, no text.
+ * The scattered points stay within a small patch at the centre, not the whole
+ * screen.
+ */
 @Composable
 fun HermesParticleWhale(
     modifier: Modifier = Modifier,
@@ -65,69 +60,33 @@ fun HermesParticleWhale(
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Column(
-            modifier = Modifier.padding(bottom = 96.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Canvas(modifier = Modifier.size(WHALE_SIZE)) {
-                    val now = clock.floatValue
-                    val shapeProgress = ramp(now, 300f, 1750f)
-                    val whaleAlpha = ramp(now, 1550f, 2050f)
-                    val particlesAlpha = 1f - ramp(now, 1650f, 2150f)
-                    val radius = size.minDimension * 0.009f
-                    val gather = easeInOutCubic(shapeProgress)
+        Canvas(modifier = Modifier.size(WHALE_SIZE)) {
+            val now = clock.floatValue
+            val shapeProgress = ramp(now, 300f, 1750f)
+            // solidify: once a point lands it brightens and thickens slightly
+            val solid = hermesEaseInOut(ramp(now, 1750f, 2300f))
+            // after solidifying the whole thing fades out; no icon is left behind
+            val particlesAlpha = 1f - ramp(now, 2700f, 3350f)
+            val radius = size.minDimension * 0.009f
+            val gather = hermesEaseInOut(shapeProgress)
 
-                    targets.forEachIndexed { index, target ->
-                        val particle = particles[index]
-                        val local = ramp(now, particle.delayMs, 1450f + particle.delayMs)
-                        val progress = easeInOutCubic(local)
-                        val drift = (1f - progress) * sin(now * 0.002f + particle.phase * 6.283f) * 0.012f
-                        val x = particle.start.x + (target.x - particle.start.x) * progress + drift
-                        val y = particle.start.y + (target.y - particle.start.y) * progress + drift * 0.6f
-                        val appear = ramp(now, 0f, 240f + particle.delayMs)
-                        drawCircle(
-                            color = Color.White.copy(alpha = (0.35f + particle.phase * 0.65f) * appear * particlesAlpha),
-                            radius = radius * (0.55f + particle.phase * 0.85f) * (0.75f + gather * 0.25f),
-                            center = Offset(x * size.width, y * size.height)
-                        )
-                    }
-
-                    if (whaleAlpha > 0f) {
-                        val glowRadius = size.minDimension * 0.58f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color.White.copy(alpha = 0.045f * whaleAlpha), Color.Transparent),
-                                radius = glowRadius
-                            ),
-                            radius = glowRadius
-                        )
-                    }
-                }
-
-                Image(
-                    painter = painterResource(id = R.drawable.whale_alpha),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(WHALE_SIZE).graphicsLayer {
-                        alpha = ramp(clock.floatValue, 1550f, 2050f)
-                        val bounce = ramp(clock.floatValue, 2100f, 2650f)
-                        translationY = -sin(bounce * PI.toFloat()) * 10.dp.toPx()
-                    }
+            targets.forEachIndexed { index, target ->
+                val particle = particles[index]
+                val local = ramp(now, particle.delayMs, 1450f + particle.delayMs)
+                val progress = hermesEaseInOut(local)
+                val drift = (1f - progress) * sin(now * 0.002f + particle.phase * 6.283f) * 0.012f
+                val x = particle.start.x + (target.x - particle.start.x) * progress + drift
+                val y = particle.start.y + (target.y - particle.start.y) * progress + drift * 0.6f
+                val appear = ramp(now, 0f, 240f + particle.delayMs)
+                val baseAlpha = 0.35f + particle.phase * 0.65f
+                drawCircle(
+                    color = Color.White.copy(
+                        alpha = (baseAlpha + (1f - baseAlpha) * solid) * appear * particlesAlpha
+                    ),
+                    radius = radius * (0.55f + particle.phase * 0.85f) * (0.75f + gather * 0.25f) * (1f + 0.38f * solid),
+                    center = Offset(x * size.width, y * size.height)
                 )
             }
-            Text(
-                text = stringResource(R.string.hermes_tagline),
-                color = HermesTokens.Palette.text,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Light,
-                letterSpacing = 8.sp,
-                modifier = Modifier.padding(top = 24.dp).graphicsLayer {
-                    val appear = easeOutCubic(ramp(clock.floatValue, 2450f, 3050f))
-                    alpha = appear
-                    translationY = 12.dp.toPx() * (1f - appear)
-                }
-            )
         }
     }
 }
@@ -138,7 +97,9 @@ internal data class WhaleParticle(
     val phase: Float
 )
 
-/** 椭圆区域内的独立散点。目标直接取自鲸鱼 alpha，没有圆周/圆环阶段。 */
+/** Independent scattered points inside an ellipse. Targets come straight from
+ *  the whale alpha; there is no ring phase. The scatter area is deliberately
+ *  small: a patch at the centre, not the whole screen. */
 internal fun whaleParticles(count: Int): List<WhaleParticle> {
     val random = Random(20261123)
     return List(count) {
@@ -146,24 +107,13 @@ internal fun whaleParticles(count: Int): List<WhaleParticle> {
         val distance = kotlin.math.sqrt(random.nextFloat())
         WhaleParticle(
             start = Offset(
-                0.5f + cos(angle) * distance * 0.68f,
-                0.5f + sin(angle) * distance * 0.72f
+                0.5f + cos(angle) * distance * 0.52f,
+                0.5f + sin(angle) * distance * 0.56f
             ),
             delayMs = random.nextFloat() * 300f,
             phase = random.nextFloat()
         )
     }
-}
-
-/** 对外保留完整鲸鱼内容；聚鲸由画布负责，绝不显示一个先出现的静态 logo。 */
-@Composable
-fun HermesWhaleImage(modifier: Modifier, alpha: Float = 1f) {
-    Image(
-        painter = painterResource(id = R.drawable.whale_alpha),
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = modifier.graphicsLayer { this.alpha = alpha }
-    )
 }
 
 private fun sampleWhalePoints(context: android.content.Context, count: Int): List<Offset> {
@@ -223,5 +173,3 @@ internal fun hermesEaseInOut(x: Float): Float =
     if (x < 0.5f) 4f * x * x * x
     else 1f - ((-2f * x + 2f) * (-2f * x + 2f) * (-2f * x + 2f)) / 2f
 
-private fun easeOutCubic(x: Float) = hermesEaseOut(x)
-private fun easeInOutCubic(x: Float) = hermesEaseInOut(x)

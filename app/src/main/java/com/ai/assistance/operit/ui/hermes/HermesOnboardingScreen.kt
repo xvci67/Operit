@@ -58,12 +58,17 @@ fun HermesOnboardingScreen(
         if (step == 0) accessible = HermesAccessibilityService.isReady()
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(P.bg)
-            .padding(horizontal = 24.dp)
     ) {
+      HermesBackdropWhale()
+      Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp)
+      ) {
         Spacer(Modifier.height(64.dp))
         Text(
             text = if (step == 0) "先选一个权限档" else "填一下密钥",
@@ -203,6 +208,7 @@ fun HermesOnboardingScreen(
         }
 
         Spacer(Modifier.height(32.dp))
+      }
     }
 }
 

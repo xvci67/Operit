@@ -24,7 +24,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -71,19 +70,10 @@ fun HermesWelcomeScreen(onStart: () -> Unit) {
     }
 
     Box(
-            modifier =
-                    Modifier.fillMaxSize()
-                            .background(BgDeep)
-                            .background(
-                                    Brush.radialGradient(
-                                            colors =
-                                                    listOf(
-                                                            Color(0x384D8DFF),
-                                                            Color(0x00000000)
-                                                    )
-                                    )
-                            )
+            modifier = Modifier.fillMaxSize().background(BgDeep)
     ) {
+        // Boot-sequence backdrop: one large, blurred whale behind the content.
+        HermesBackdropWhale()
         Column(
                 modifier =
                         Modifier.fillMaxSize()

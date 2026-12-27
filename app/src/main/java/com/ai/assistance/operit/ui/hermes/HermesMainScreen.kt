@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -113,6 +114,9 @@ fun HermesMainScreen(
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(HermesPage.Chat) }
     var draft by remember { mutableStateOf("") }
+    // Sweep once, the moment the composer first appears after entering the chat page.
+    var firstComposerShown by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { firstComposerShown = false }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -137,7 +141,7 @@ fun HermesMainScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(c.bg)
+                .background(Color.Black)
                 .windowInsetsPadding(WindowInsets.statusBars)
         ) {
             HermesTopBar(
@@ -153,9 +157,10 @@ fun HermesMainScreen(
                 HermesPage.Chat -> {
                     Box(modifier = Modifier.weight(1f)) {
                         if (chat.items.isEmpty()) {
-                            HermesIdle(channelReady = channelReady, c = c)
+                            // Empty state: starlight gathers and solidifies at the centre, no icon.
+                            HermesParticleWhale(modifier = Modifier.fillMaxSize())
                         } else {
-                            HermesMessageList(chat = chat, c = c, typing = draft.isNotEmpty())
+                            HermesMessageList(chat = chat, c = c)
                         }
                     }
                     HermesComposer(
@@ -163,6 +168,7 @@ fun HermesMainScreen(
                         draft = draft,
                         busy = chat.busy,
                         enabled = channelReady,
+                        sweepOnce = firstComposerShown,
                         c = c,
                         onDraftChange = { draft = it },
                         onSend = {
@@ -244,7 +250,7 @@ private fun HermesDrawer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (on) c.primaryDeep else androidx.compose.ui.graphics.Color.Transparent)
+                    .background(if (on) c.primaryDeep else Color.Transparent)
                     .clickable { onPick(entry) }
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -333,40 +339,9 @@ private fun HermesTopBar(
 }
 
 @Composable
-private fun HermesIdle(channelReady: Boolean, c: HermesTokens.Colors) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Image(
-            painter = painterResource(R.drawable.whale_alpha),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.size(96.dp)
-        )
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = if (channelReady) "直接说要做的事" else "正在把引擎接起来",
-            color = c.textSecondary,
-            fontSize = 15.sp
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = if (channelReady) "它能读屏、点按、装插件、写文件" else "第一次要准备运行环境，大约 20 秒",
-            color = c.textFaint,
-            fontSize = 12.5.sp
-        )
-    }
-}
-
-@Composable
 private fun HermesMessageList(
     chat: HermesChat,
-    c: HermesTokens.Colors,
-    typing: Boolean
+    c: HermesTokens.Colors
 ) {
     val listState = rememberLazyListState()
 
@@ -375,7 +350,8 @@ private fun HermesMessageList(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        HermesBackdrop(c = c, quiet = typing)
+        // Chat background is plain black: no backdrop whale, no moving glow.
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -385,30 +361,6 @@ private fun HermesMessageList(
             items(chat.items, key = { it.id }) { item -> HermesItemRow(chat, item, c) }
         }
     }
-}
-
-/** A very light moving glow behind the conversation; it calms down while the user types. */
-@Composable
-private fun HermesBackdrop(c: HermesTokens.Colors, quiet: Boolean) {
-    var phase by remember { mutableStateOf(0f) }
-    LaunchedEffect(quiet) {
-        while (true) {
-            delay(60)
-            phase = (phase + 0.004f) % 1f
-        }
-    }
-    val alpha = if (quiet) 0.04f else 0.10f
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0f to c.primaryDeep.copy(alpha = alpha),
-                    0.35f + phase * 0.2f to c.primaryDeep.copy(alpha = alpha * 0.35f),
-                    1f to c.bg
-                )
-            )
-    )
 }
 
 @Composable
@@ -878,6 +830,7 @@ private fun HermesComposer(
     draft: String,
     busy: Boolean,
     enabled: Boolean,
+    sweepOnce: Boolean,
     c: HermesTokens.Colors,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -895,7 +848,7 @@ private fun HermesComposer(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth().background(c.bg)) {
+    Column(modifier = Modifier.fillMaxWidth().background(Color.Black)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -969,12 +922,10 @@ private fun HermesComposer(
 
             Spacer(Modifier.width(9.dp))
 
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .background(c.surface, RoundedCornerShape(20.dp))
-                    .border(1.dp, c.outline, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            HermesGlassInput(
+                modifier = Modifier.weight(1f),
+                radius = 20.dp,
+                sweepOnce = sweepOnce
             ) {
                 if (draft.isEmpty()) {
                     Text(
@@ -991,7 +942,7 @@ private fun HermesComposer(
                     cursorBrush = SolidColor(c.primary),
                     maxLines = 6,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
                 )
             }
 

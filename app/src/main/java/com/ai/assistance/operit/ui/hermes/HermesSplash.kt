@@ -283,15 +283,21 @@ fun HermesSplash(
         }
 
         // ---- 5. 光束（画在鲸鱼之上：光是打过来的，不是垫在下面）----
+        // The beam is a soft shaft of light, not a line: three stacked Gaussian
+        // falloffs (core + glow + a wide cool haze) that fade smoothly to zero on
+        // both sides, with no hard edge, and fade out at both ends along its
+        // length, so it reads as light rather than as a wall.
         if (sweepRaw > 0f && sweepRaw < 1f) {
             val env = minOf(1f, sweepRaw / 0.10f, (1f - sweepRaw) / 0.10f)
             if (env > 0.004f) {
-                val bandWidth = w * 0.45f
+                val bandWidth = w * 1.9f
                 val travel = front - centerProj
                 val halfBand = bandWidth / 2f
                 // 显式 LinearGradientShader：渐变坐标就在旋转后的局部坐标系里，
                 // 和下面画的矩形严丝合缝，不依赖 Brush 对默认边界的推断。
                 if (beamPaintCache.width != w || beamPaintCache.paint == null) {
+                    val core = Color(0xFFFFFFFF)
+                    val cool = Color(0xFFA0BEFF)
                     beamPaintCache.paint =
                         Paint().apply {
                             shader =
@@ -301,14 +307,33 @@ fun HermesSplash(
                                     colors =
                                         listOf(
                                             Color.Transparent,
-                                            Color(0xFF8EBCFF).copy(alpha = 0.13f),
-                                            Color.White.copy(alpha = 0.46f),
-                                            Color.White.copy(alpha = 0.72f),
-                                            Color.White.copy(alpha = 0.46f),
-                                            Color(0xFF8EBCFF).copy(alpha = 0.13f),
+                                            cool.copy(alpha = 0.005f),
+                                            cool.copy(alpha = 0.022f),
+                                            cool.copy(alpha = 0.055f),
+                                            cool.copy(alpha = 0.095f),
+                                            cool.copy(alpha = 0.130f),
+                                            cool.copy(alpha = 0.150f),
+                                            core.copy(alpha = 0.240f),
+                                            core.copy(alpha = 0.380f),
+                                            core.copy(alpha = 0.520f),
+                                            core.copy(alpha = 0.600f),
+                                            core.copy(alpha = 0.520f),
+                                            core.copy(alpha = 0.380f),
+                                            core.copy(alpha = 0.240f),
+                                            cool.copy(alpha = 0.150f),
+                                            cool.copy(alpha = 0.130f),
+                                            cool.copy(alpha = 0.095f),
+                                            cool.copy(alpha = 0.055f),
+                                            cool.copy(alpha = 0.022f),
+                                            cool.copy(alpha = 0.005f),
                                             Color.Transparent
                                         ),
-                                    colorStops = listOf(0f, 0.28f, 0.42f, 0.50f, 0.58f, 0.72f, 1f),
+                                    colorStops =
+                                        listOf(
+                                            0f, 0.08f, 0.17f, 0.26f, 0.33f, 0.39f, 0.44f,
+                                            0.465f, 0.485f, 0.495f, 0.50f, 0.505f, 0.515f, 0.535f,
+                                            0.56f, 0.61f, 0.67f, 0.74f, 0.83f, 0.92f, 1f
+                                        ),
                                     tileMode = TileMode.Clamp
                                 )
                         }
@@ -383,12 +408,14 @@ private fun DrawScope.sweptHalfPlane(distance: Float, centerProj: Float, diag: F
 }
 
 /**
- * 品牌字：`DEEPSEEK`（实心白）逐字翻转出现 → 逐字翻走 → `HARNESS`（镂空描边）
- * 在**同一个位置**逐字出现 → 整词淡出。
+ * Wordmark: `HERMES` flips in letter by letter, then fades out as a whole.
  *
- * 翻转用 X 轴压缩模拟（`scale(scaleX, 1f)`），观感是"积木翻面"，
- * 和文档 B.7.5 写的 `rotationY 90°→0°` 等价；Compose 的 Canvas 没有 3D 变换，
- * 压缩是唯一不需要 graphicsLayer 就能逐字控制的做法。
+ * A single word: the name appears once the light has swept past, then leaves
+ * together with the light. The flip is simulated by compressing the X axis
+ * (`scale(scaleX, 1f)`), which looks like a block turning over and is
+ * equivalent to `rotationY 90deg -> 0deg`. Compose's Canvas has no 3D
+ * transform, so compression is the only way to drive it per letter without
+ * a graphicsLayer.
  */
 private fun DrawScope.drawWordmark(
     measurer: androidx.compose.ui.text.TextMeasurer,
@@ -396,19 +423,17 @@ private fun DrawScope.drawWordmark(
     cx: Float,
     top: Float
 ) {
-    val wordB = now >= WORD_B_IN_MS
-    val word = if (wordB) WORD_B else WORD_A
     val style =
         TextStyle(
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp,
-            color = if (wordB) Color.White else WORD_SOLID_OUT
+            fontSize = 21.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 8.sp,
+            color = WORD_SOLID_OUT
         )
 
     // 逐字测量后再整体居中：比例字体按整串测会算不出每个字母的落点。
-    val layouts = word.map { measurer.measure(it.toString(), style) }
-    val letterGap = 1.2.dp.toPx()
+    val layouts = WORD_A.map { measurer.measure(it.toString(), style) }
+    val letterGap = 8.sp.toPx()
     var total = 0f
     layouts.forEachIndexed { i, l ->
         total += l.size.width.toFloat()
@@ -419,19 +444,12 @@ private fun DrawScope.drawWordmark(
     val outAlpha = 1f - hermesRamp(now, WORD_OUT_START_MS, WORD_OUT_END_MS)
     if (outAlpha <= 0.004f) return
 
-    // 逐字的翻转进度：每个字母比前一个晚 STAGGER，单个字母用 0.17s 翻完（对齐 boot.html）。
-    val stagger = if (wordB) WORD_B_STAGGER_MS else WORD_A_STAGGER_MS
-    val t0 = if (wordB) WORD_B_IN_MS else WORD_A_IN_MS
-
     layouts.forEachIndexed { index, layout ->
         val lw = layout.size.width.toFloat()
         val lh = layout.size.height.toFloat()
-        val p = hermesRamp(now, t0 + stagger * index, t0 + stagger * index + WORD_FLIP_MS)
-        // 翻走：DEEPSEEK 整串同时退场（不逐字，否则末尾几个字母还没翻完就被
-        // HARNESS 顶掉，看上去是"闪一下"）。窗口 1250→1380，下一词 1400 进场。
-        val q = if (!wordB) hermesRamp(now, WORD_A_OUT_MS, WORD_B_IN_MS - 20f) else 0f
-        val scaleX = (hermesEaseOut(p) * (1f - q * q * q)).coerceAtLeast(0.02f)
-        val a = (p.coerceAtMost(1f) * (1f - q)) * outAlpha
+        val p = hermesRamp(now, WORD_A_IN_MS + WORD_A_STAGGER_MS * index, WORD_A_IN_MS + WORD_A_STAGGER_MS * index + WORD_FLIP_MS)
+        val scaleX = hermesEaseOut(p).coerceAtLeast(0.02f)
+        val a = p.coerceAtMost(1f) * outAlpha
         if (a > 0.004f && p > 0f) {
             withTransform({
                 scale(scaleX = scaleX, scaleY = 1f, pivot = Offset(x + lw / 2f, top + lh / 2f))
@@ -440,9 +458,7 @@ private fun DrawScope.drawWordmark(
                     textLayoutResult = layout,
                     topLeft = Offset(x, top),
                     alpha = a,
-                    color = if (wordB) Color.White else WORD_SOLID_OUT,
-                    // HARNESS 镂空：只描边不填充
-                    drawStyle = null
+                    color = WORD_SOLID_OUT
                 )
             }
         }
@@ -508,20 +524,16 @@ private const val BEAM_UY = 0.70710678f
 
 private val WORD_SOLID_OUT = Color(0xFFF2F6FF)
 
-private val WORD_A = "DEEPSEEK"
-private val WORD_B = "HARNESS"
+private val WORD_A = "HERMES"
 
 private const val WHALE_IN_MS = 120f
 private const val BEAM_START_MS = 520f
 private const val BEAM_END_MS = 2020f
 
-private const val WORD_A_IN_MS = 560f
-private const val WORD_A_STAGGER_MS = 62f
-private const val WORD_A_OUT_MS = 1250f
-private const val WORD_B_IN_MS = 1400f
-private const val WORD_B_STAGGER_MS = 46f
+private const val WORD_A_IN_MS = 900f
+private const val WORD_A_STAGGER_MS = 46f
 private const val WORD_FLIP_MS = 170f
-private const val WORD_OUT_START_MS = 2000f
+private const val WORD_OUT_START_MS = 1960f
 private const val WORD_OUT_END_MS = 2180f
 
 private const val FLY_START_MS = 2250f
