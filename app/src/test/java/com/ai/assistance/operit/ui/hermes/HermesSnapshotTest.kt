@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.LocalTextStyle
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -23,7 +23,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontLoadingStrategy
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -66,7 +65,7 @@ class HermesSnapshotTest {
         val stream = javaClass.classLoader!!.getResourceAsStream("fonts/NotoSansSC-Regular.ttf")
         val file = File.createTempFile("hermes-shot-font", ".ttf")
         stream!!.use { input -> file.outputStream().use { input.copyTo(it) } }
-        FontFamily(Font(file, FontWeight.Normal, FontStyle.Normal, FontLoadingStrategy.Blocking))
+        FontFamily(Font(file, FontWeight.Normal, FontStyle.Normal))
     }
 
     @Before
