@@ -60,9 +60,14 @@ class HermesSnapshotTest {
 
     private val outDir = File("build/reports/hermes-snapshots").apply { mkdirs() }
 
-    /** 测试环境没有中文字体，带一份开源的思源黑体。 */
+    /**
+     * 测试环境没有中文字体，带一份开源的思源黑体。
+     *
+     * 注意别放在 test resources 的 `fonts/` 目录下：Robolectric 靠 classpath 上的 `fonts/` 找
+     * 系统字体，我们这份一放进去会把它顶掉，结果整个字体配置读不到，Typeface 直接初始化失败。
+     */
     private val font: FontFamily by lazy {
-        val stream = javaClass.classLoader!!.getResourceAsStream("fonts/NotoSansSC-Regular.ttf")
+        val stream = javaClass.classLoader!!.getResourceAsStream("hermes/NotoSansSC-Regular.ttf")
         val file = File.createTempFile("hermes-shot-font", ".ttf")
         stream!!.use { input -> file.outputStream().use { input.copyTo(it) } }
         FontFamily(Font(file, FontWeight.Normal, FontStyle.Normal))
