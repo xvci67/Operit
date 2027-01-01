@@ -27,9 +27,10 @@ operit_prepare_git_source(
     OPERIT_BULLET3_BINARY_DIR
     bullet3
     "https://github.com/bulletphysics/bullet3.git"
-    # 上游把仓库改名成 bullet4、默认分支改成 main，master 已经不存在。
-    # 钉在 2026-12-27 最后一次成功出包时用的那个提交上，免得每次都跟着上游变。
-    "837b91d84b52795633b62cff944a6a57e7417f65"
+    # 上游在 2026-12-24 把仓库换成了另一套引擎（改名 bullet4，默认分支 main），
+    # 原来的 master 分支已经不存在，解析 "master" 会直接失败。
+    # 钉在旧 master 的最后一个提交上（2026-10-09），也就是最后一次成功出包时用的那个。
+    "d3afe76132fc76b0f9b2359cbaef47a3766e7fbb"
 )
 
 add_subdirectory("${OPERIT_BULLET3_SOURCE_DIR}" "${OPERIT_BULLET3_BINARY_DIR}" EXCLUDE_FROM_ALL)
