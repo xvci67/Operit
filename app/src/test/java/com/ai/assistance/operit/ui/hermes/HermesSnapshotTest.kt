@@ -2,22 +2,21 @@ package com.ai.assistance.operit.ui.hermes
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.background
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextStyle
@@ -25,7 +24,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.plugins.node.HermesSessionClient
 import org.json.JSONObject
 import org.junit.Assert.assertTrue
@@ -56,7 +54,7 @@ import java.io.File
 class HermesSnapshotTest {
 
     @get:Rule
-    val rule = createComposeRule()
+    val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val outDir = File("build/reports/hermes-snapshots").apply { mkdirs() }
 
@@ -81,16 +79,32 @@ class HermesSnapshotTest {
     @Composable
     private fun Root(content: @Composable () -> Unit) {
         val family = remember { font }
-        Box(Modifier.size(393.dp, 851.dp).background(Color(0xFF2A2D33)).testTag("shot")) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF0B0C0E))) {
             CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = family)) {
                 content()
             }
         }
     }
 
+    /**
+     * 直接把窗口画到一张位图上。
+     *
+     * 不用 captureToImage()：它要等窗口自己重绘，而这里的时钟是手动推进的，
+     * 重绘永远等不到，只会超时。view.draw 不依赖时钟，画出来的就是当前这一帧。
+     */
     private fun capture(name: String) {
         rule.waitForIdle()
-        val bitmap = rule.onNodeWithTag("shot").captureToImage().asAndroidBitmap()
+        val view = rule.activity.window.decorView
+        if (view.width == 0 || view.height == 0) {
+            val metrics = rule.activity.resources.displayMetrics
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(metrics.widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, View.MeasureSpec.EXACTLY)
+            )
+            view.layout(0, 0, metrics.widthPixels, metrics.heightPixels)
+        }
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
         val file = File(outDir, "$name.png")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue("没画出 $name", file.length() > 0)
