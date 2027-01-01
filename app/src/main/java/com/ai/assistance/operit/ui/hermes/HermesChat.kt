@@ -220,12 +220,14 @@ class HermesChat(var sessionId: String) {
         pendingAttachments.remove(attachment)
     }
 
-    fun say(text: String, images: List<String> = emptyList()) {
+    internal fun say(text: String, images: List<String> = emptyList()) {
         items.add(HermesItem.FromUser(nextId(), text, images))
+        log("用户", text)
     }
 
-    fun note(text: String, bad: Boolean = false) {
+    internal fun note(text: String, bad: Boolean = false) {
         items.add(HermesItem.Note(nextId(), text, bad))
+        log("提示", text)
     }
 
     fun send(raw: String) {
@@ -291,7 +293,7 @@ class HermesChat(var sessionId: String) {
         runCatching { onTurnEnd?.invoke(reason) }
     }
 
-    private fun onDelta(kind: String, delta: String) {
+    internal fun onDelta(kind: String, delta: String) {
         if (delta.isEmpty()) return
         when (kind) {
             "text" -> {
@@ -306,7 +308,7 @@ class HermesChat(var sessionId: String) {
         }
     }
 
-    private fun onEvent(event: JSONObject) = ui {
+    internal fun onEvent(event: JSONObject) = ui {
         val data = event.optJSONObject("data")
         when (event.optString("type")) {
             "assistant/attempt" -> {

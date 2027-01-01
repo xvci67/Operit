@@ -485,6 +485,12 @@ android {
         aidl = true
         buildConfig = true
     }
+    testOptions {
+        unitTests {
+            // Hermes 的界面测试在 JVM 上把每个页面画成 PNG，需要真实的 Android 资源。
+            isIncludeAndroidResources = true
+        }
+    }
     packaging {
         
         jniLibs {
@@ -768,6 +774,13 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.compose.bom))
+
+    // Hermes 界面快照：在 JVM 上用 Robolectric 把页面画成 PNG，和设计稿并排比。
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.ui.test.junit4)
+    testImplementation(libs.androidx.junit)
+    testImplementation(libs.androidx.espresso.core)
 
     // 单元测试中真实 org.json（Android 桩在 JVM 测试里会抛 Stub! 异常）；
     // 统计 usage 归一化测试需要解析 JSONObject。

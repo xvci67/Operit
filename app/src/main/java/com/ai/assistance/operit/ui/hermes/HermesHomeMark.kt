@@ -1,7 +1,6 @@
 package com.ai.assistance.operit.ui.hermes
 
 import android.graphics.BitmapFactory
-import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +18,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.max
 
 /*
@@ -141,10 +139,12 @@ fun HermesHomeMark(
 
     LaunchedEffect(replayKey) {
         clock.floatValue = 0f
-        val start = SystemClock.elapsedRealtime()
+        var last = 0L
+        var sec = 0f
         while (true) {
-            withTimeoutOrNull(34L) { withFrameNanos { } }
-            val sec = (SystemClock.elapsedRealtime() - start) / 1000f
+            val now = withFrameNanos { it }
+            if (last != 0L) sec += ((now - last) / 1_000_000_000f).coerceIn(0f, 0.064f)
+            last = now
             clock.floatValue = sec.coerceAtMost(END)
             if (sec >= END) break
         }

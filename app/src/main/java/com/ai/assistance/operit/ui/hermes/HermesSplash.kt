@@ -2,7 +2,6 @@ package com.ai.assistance.operit.ui.hermes
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +35,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.pow
@@ -192,12 +190,11 @@ fun HermesSplash(
 
     LaunchedEffect(Unit) {
         var virtual = splashConsumedMs.coerceIn(0f, TOTAL * 1000f)
-        var lastWall = SystemClock.elapsedRealtime()
+        var last = 0L
         while (true) {
-            withTimeoutOrNull(34L) { withFrameNanos { } }
-            val wall = SystemClock.elapsedRealtime()
-            val dt = (wall - lastWall).coerceIn(0L, 64L).toFloat()
-            lastWall = wall
+            val now = withFrameNanos { it }
+            val dt = if (last == 0L) 0f else ((now - last) / 1_000_000f).coerceIn(0f, 64f)
+            last = now
             virtual = if (skip) TOTAL * 1000f else (virtual + dt).coerceAtMost(TOTAL * 1000f)
             splashConsumedMs = virtual
             clock.floatValue = virtual

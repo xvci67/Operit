@@ -63,6 +63,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -190,7 +192,8 @@ fun HermesMainScreen(
                         modifier = Modifier
                             .size(30.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { sheet = "files" },
+                            .clickable { sheet = "files" }
+                            .semantics { contentDescription = "工作区" },
                         contentAlignment = Alignment.Center
                     ) {
                         HermesIcon("folder", P.textSecondary, size = 20.dp)
@@ -213,6 +216,7 @@ fun HermesMainScreen(
                             .height(26.dp)
                             .clip(RoundedCornerShape(7.dp))
                             .clickable { statusOpen = true }
+                            .semantics { contentDescription = "子智能体" }
                             .padding(horizontal = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -540,6 +544,7 @@ private fun HermesComposer(
                             .height(34.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .clickable { onModel() }
+                            .semantics { contentDescription = "模型" }
                             .padding(horizontal = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -561,7 +566,8 @@ private fun HermesComposer(
                             )
                             .clickable(enabled = chat.busy || canSend) {
                                 if (chat.busy) onStop() else onSend()
-                            },
+                            }
+                            .semantics { contentDescription = if (chat.busy) "停止" else "发送" },
                         contentAlignment = Alignment.Center
                     ) {
                         HermesIcon(
@@ -586,7 +592,8 @@ private fun ToolButton(icon: String, label: String, enabled: Boolean, onClick: (
         modifier = Modifier
             .size(34.dp)
             .clip(RoundedCornerShape(9.dp))
-            .clickable(enabled = enabled) { onClick() },
+            .clickable(enabled = enabled) { onClick() }
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center
     ) {
         HermesIcon(icon, if (enabled) P.textSecondary else P.textFaint, size = 19.dp)
@@ -612,6 +619,7 @@ private fun HermesDrawer(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) { onClose() }
+                .semantics { contentDescription = "关闭" }
         )
         AnimatedVisibility(
             visible = true,

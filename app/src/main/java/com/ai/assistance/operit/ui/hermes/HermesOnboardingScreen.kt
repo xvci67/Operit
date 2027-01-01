@@ -609,8 +609,6 @@ private fun ObButton(text: String, primary: Boolean, enabled: Boolean, onClick: 
     }
 }
 
-private val KEY_PATTERN = Regex("^sk-[A-Za-z0-9_-]{16,}$")
-
 /** 首次进入对话前的密钥页：页面上只有密钥输入。 */
 @Composable
 fun HermesKeyScreen(
@@ -639,7 +637,8 @@ fun HermesKeyScreen(
         }
     }
 
-    val valid = KEY_PATTERN.matches(key.trim())
+    // 只要填了就能进。密钥对不对，进去以后发请求时由服务商说了算，不在门口拦人。
+    val filled = key.isNotBlank()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(modifier.fillMaxSize().background(P.bg)) {
@@ -754,22 +753,16 @@ fun HermesKeyScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 when {
-                    key.isEmpty() -> Text(text = "请输入密钥", color = P.textMuted, fontSize = 12.sp)
-                    valid -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    !filled -> Text(text = "请输入密钥", color = P.textMuted, fontSize = 12.sp)
+                    else -> Row(verticalAlignment = Alignment.CenterVertically) {
                         HermesIcon("check", P.success, size = 13.dp, stroke = 1.7f)
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "格式校验通过 · 长度 ${key.trim().length}",
+                            text = "已填写 · 长度 ${key.trim().length}",
                             color = P.success,
                             fontSize = 12.sp
                         )
                     }
-
-                    else -> Text(
-                        text = "格式不正确，需以 sk- 开头",
-                        color = P.danger,
-                        fontSize = 12.sp
-                    )
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -791,7 +784,7 @@ fun HermesKeyScreen(
             }
 
             Spacer(Modifier.height(28.dp))
-            ObButton(text = "进入对话", primary = true, enabled = valid) { onEnter(key.trim()) }
+            ObButton(text = "进入对话", primary = true, enabled = filled) { onEnter(key.trim()) }
         }
     }
 }
