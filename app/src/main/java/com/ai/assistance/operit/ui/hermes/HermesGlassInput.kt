@@ -1,7 +1,6 @@
 package com.ai.assistance.operit.ui.hermes
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -29,37 +27,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Hermes composer surface: translucent blue glass with a slow blue liquid
- * drifting inside, plus a single sweep of light the first time it appears.
+ * 输入框的玻璃底：一层很淡的蓝色渐变、两团缓慢漂移的蓝色液体、一条顶部高光，
+ * 以及第一次出现时从左上扫向右下的一道光。
  *
- * ## Why this is not "real" glass
+ * 这不是真玻璃——真玻璃要把背后的内容模糊掉，而 `Modifier.blur` 需要 API 31，
+ * 设备是 Android 11（API 30）。所以这里只做出观感。
  *
- * Real glass means blurring what is behind it. `Modifier.blur` / `RenderEffect`
- * require API 31; the device is Android 11 (API 30). So this is a look-alike:
- * a faint blue vertical gradient, one highlight line on top, and a 1dp blue
- * border.
- *
- * ## Liquid
- *
- * Two very faint blue radial glows drifting by position only, one on a 26s
- * cycle and one on a 34s cycle. Deliberately slow and faint: the first preview
- * pass was far too strong and read as unnatural.
- *
- * ## Sweep
- *
- * Plays once, the moment the composer first appears after entering the chat
- * page, travelling diagonally from the top-left corner to the bottom-right
- * corner of the composer. Never loops.
- *
- * Both the liquid and the sweep are drawn inside a single `drawWithContent`,
- * so they cost no extra layout.
+ * 两团液体都画成椭圆，渐变中心显式给在圆心上：
+ * 不给中心的径向渐变会以整块画布的中心为准，被图形边界切出一条竖直硬边。
  */
 @Composable
 fun HermesGlassInput(
     modifier: Modifier = Modifier,
-    radius: Dp = 20.dp,
-    /** Play the sweep once, on first appearance */
-    sweepOnce: Boolean = false,
+    radius: Dp = 22.dp,
+    /** 扫光进度 0..1；2 表示不画。由调用方驱动，扫完就停。 */
+    sweep: Float = 2f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape: Shape = RoundedCornerShape(radius)
@@ -69,7 +51,7 @@ fun HermesGlassInput(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(26000, easing = LinearEasing),
+            animation = tween(26000, easing = EaseInOut),
             repeatMode = RepeatMode.Reverse
         ),
         label = "driftA"
@@ -78,19 +60,11 @@ fun HermesGlassInput(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(34000, easing = LinearEasing),
+            animation = tween(34000, easing = EaseInOut),
             repeatMode = RepeatMode.Reverse
         ),
         label = "driftB"
     )
-
-    val sweep = remember { Animatable(if (sweepOnce) 0f else 2f) }
-    LaunchedEffect(sweepOnce) {
-        if (sweepOnce) {
-            sweep.animateTo(1f, tween(1500))
-            sweep.snapTo(2f)   // park it outside the visible range once done
-        }
-    }
 
     Box(
         modifier = modifier
@@ -108,34 +82,27 @@ fun HermesGlassInput(
             .drawWithContent {
                 val w = size.width
                 val h = size.height
-                val blob = maxOf(w, h) * 0.85f
 
-                // liquid blob A: drifts from the upper left towards the right
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF6090FF).copy(alpha = 0.13f),
-                            Color(0xFF6090FF).copy(alpha = 0f)
-                        ),
-                        radius = blob
-                    ),
-                    radius = blob,
-                    center = Offset(w * (-0.10f + 0.40f * driftA), h * (0.18f + 0.09f * driftA))
+                // 液体 A：左上一团，向右下漂
+                blob(
+                    cx = w * (0.09f + 0.359f * driftA),
+                    cy = h * (-0.10f + 0.27f * driftA),
+                    rx = w * 0.39f,
+                    ry = h * 1.5f,
+                    color = Color(0xFF6090FF),
+                    alpha = 0.13f
                 )
-                // liquid blob B: drifts from the right towards the left
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF3C68E0).copy(alpha = 0.11f),
-                            Color(0xFF3C68E0).copy(alpha = 0f)
-                        ),
-                        radius = blob
-                    ),
-                    radius = blob,
-                    center = Offset(w * (0.95f - 0.42f * driftB), h * (0.82f - 0.07f * driftB))
+                // 液体 B：右上一团，向左上漂
+                blob(
+                    cx = w * (0.92f - 0.37f * driftB),
+                    cy = h * (-0.35f - 0.231f * driftB),
+                    rx = w * 0.42f,
+                    ry = h * 1.65f,
+                    color = Color(0xFF3C68E0),
+                    alpha = 0.11f
                 )
 
-                // one highlight line along the top edge
+                // 顶部一条高光
                 drawRect(
                     brush = Brush.horizontalGradient(
                         listOf(
@@ -149,14 +116,13 @@ fun HermesGlassInput(
                     size = Size(w, 1.dp.toPx())
                 )
 
-                // first-appearance sweep: a diagonal band travelling from the top-left
-                // corner to the bottom-right corner of the composer, clipped by the box
-                val p = sweep.value
+                // 首次出现的扫光：从左上角斜着扫到右下角，被输入框的圆角裁掉
+                val p = sweep
                 if (p in 0f..1f) {
                     val bandW = w * 0.46f
                     val half = bandW / 2f
-                    val reach = (w + h) * 0.7071f      // composer extent along the travel direction
-                    val span = reach + bandW           // full travel so the band enters and leaves completely
+                    val reach = (w + h) * 0.7071f
+                    val span = reach + bandW
                     val travel = -span / 2f + span * p
                     val len = w + h
                     val env = when {
@@ -190,5 +156,31 @@ fun HermesGlassInput(
             }
     ) {
         content()
+    }
+}
+
+/** 椭圆形的柔光团：中心最亮，到 72% 处淡到 0，再往外是透明的。 */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.blob(
+    cx: Float,
+    cy: Float,
+    rx: Float,
+    ry: Float,
+    color: Color,
+    alpha: Float
+) {
+    if (rx <= 0f || ry <= 0f) return
+    withTransform({
+        translate(cx, cy)
+        scale(rx, ry, Offset.Zero)
+    }) {
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(color.copy(alpha = alpha), color.copy(alpha = 0f), color.copy(alpha = 0f)),
+                center = Offset.Zero,
+                radius = 1f
+            ),
+            radius = 1f,
+            center = Offset.Zero
+        )
     }
 }

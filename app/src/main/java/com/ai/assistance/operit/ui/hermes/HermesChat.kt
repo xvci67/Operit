@@ -26,7 +26,9 @@ sealed interface HermesItem {
         val args: String,
         val result: String,
         val failed: Boolean,
-        val done: Boolean
+        val done: Boolean,
+        /** 原始参数 JSON，列表里的说明文字从它里面取字段 */
+        val raw: String = ""
     ) : HermesItem
 
     data class Note(override val id: Int, val text: String, val bad: Boolean) : HermesItem
@@ -52,6 +54,20 @@ sealed interface HermesItem {
 
 data class TodoLine(val text: String, val done: Boolean)
 
+/** A subagent of this session, tracked from the engine's own start/finish notifications. */
+data class HermesSubagent(
+    val id: String,
+    val label: String,
+    val running: Boolean,
+    val failed: Boolean,
+    val action: String,
+    val startedAt: Long,
+    val endedAt: Long
+)
+
+/** One line of the trajectory ledger. */
+data class HermesTrail(val id: Int, val at: Long, val kind: String, val text: String)
+
 class HermesChat(var sessionId: String) {
 
     private var engineEpoch: Long = 0L
@@ -75,7 +91,121 @@ class HermesChat(var sessionId: String) {
     /** 一轮结束时的回调，用来在后台时弹通知。 */
     var onTurnEnd: ((String) -> Unit)? = null
 
+    val subagents = mutableStateListOf<HermesSubagent>()
+
+    val trail = mutableStateListOf<HermesTrail>()
+
+    /** 标题栏显示的会话标题。 */
+    var title by mutableStateOf("")
+        private set
+
+    /** 会话里的子智能体数量（运行中 + 已结束）。 */
+    val subagentCount: Int get() = subagents.size
+
+    private val parentOf = HashMap<String, String>()
+
+    init {
+        HermesSessionClient.listener = { method, params -> ui { onNotification(method, params) } }
+    }
+
+    /** 开始一段新对话：换会话号，清空当前画面。 */
+    fun reset() {
+        if (busy) cancel()
+        items.clear()
+        pendingAttachments.clear()
+        pendingFiles.clear()
+        subagents.clear()
+        trail.clear()
+        openCalls.clear()
+        parentOf.clear()
+        title = ""
+        sessionId = "hermes-" + System.currentTimeMillis()
+    }
+
+    private fun log(kind: String, text: String) {
+        if (trail.size >= 400) trail.removeAt(0)
+        trail.add(HermesTrail(nextId(), System.currentTimeMillis(), kind, text))
+    }
+
+    private fun upsertSubagent(id: String, block: (HermesSubagent) -> HermesSubagent) {
+        val idx = subagents.indexOfFirst { it.id == id }
+        if (idx >= 0) subagents[idx] = block(subagents[idx])
+        else subagents.add(block(HermesSubagent(id, "子智能体", true, false, "启动中", System.currentTimeMillis(), 0L)))
+    }
+
+    private fun onNotification(method: String, params: JSONObject) {
+        val sessionId = params.optString("sessionId")
+        when (method) {
+            "subagent.started" -> {
+                val child = params.optString("childSessionId")
+                val parent = params.optString("parentSessionId")
+                if (child.isEmpty()) return
+                parentOf[child] = parent
+                if (parent != this.sessionId && parentOf[parent] != this.sessionId) return
+                log("子智能体", "开始")
+                upsertSubagent(child) { it }
+            }
+
+            "subagent.finished" -> {
+                val child = params.optString("childSessionId")
+                if (child.isEmpty() || subagents.none { it.id == child }) return
+                val failed = params.optString("status") == "error"
+                val stop = params.optString("stopReason")
+                upsertSubagent(child) {
+                    it.copy(
+                        running = false,
+                        failed = failed,
+                        action = if (failed) "失败" + if (stop.isNotEmpty()) " · $stop" else "" else "已完成",
+                        endedAt = System.currentTimeMillis()
+                    )
+                }
+                log("子智能体", if (failed) "失败" else "完成")
+            }
+
+            "session.event" -> {
+                val event = params.optJSONObject("event") ?: return
+                val idx = subagents.indexOfFirst { it.id == sessionId }
+                if (idx < 0) return
+                val data = event.optJSONObject("data")
+                when (event.optString("type")) {
+                    "subagent/descriptor" -> {
+                        val label = data?.optString("label").orEmpty()
+                        if (label.isNotEmpty()) subagents[idx] = subagents[idx].copy(label = label)
+                    }
+
+                    "tool/call" -> {
+                        val name = data?.optString("name").orEmpty()
+                        if (name.isNotEmpty()) subagents[idx] = subagents[idx].copy(action = HermesTools.label(name))
+                    }
+
+                    "assistant/message" -> subagents[idx] = subagents[idx].copy(action = "正在回复")
+                    "turn/end" -> subagents[idx] = subagents[idx].copy(action = "收尾中")
+                }
+            }
+        }
+    }
+
     private fun nextId() = counter.getAndIncrement()
+
+    /** 已放进工作区、等待随消息一起告诉 AI 的文件。 */
+    data class FileNote(val name: String, val relative: String, val size: Long)
+
+    val pendingFiles = mutableStateListOf<FileNote>()
+
+    fun attachFile(note: FileNote) {
+        if (pendingFiles.size >= 6) return
+        pendingFiles.add(note)
+    }
+
+    fun detachFile(note: FileNote) {
+        pendingFiles.remove(note)
+    }
+
+    private fun sizeText(bytes: Long): String = when {
+        bytes >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1024f / 1024f)
+        bytes >= 1024L -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024f)
+        else -> "$bytes B"
+    }
 
     private fun ui(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post { block() }
@@ -100,7 +230,7 @@ class HermesChat(var sessionId: String) {
 
     fun send(raw: String) {
         val text = raw.trim()
-        if ((text.isEmpty() && pendingAttachments.isEmpty()) || busy) return
+        if ((text.isEmpty() && pendingAttachments.isEmpty() && pendingFiles.isEmpty()) || busy) return
         if (!HermesSessionClient.isReady()) {
             note(if (HermesEngine.isRunning()) "引擎还在启动，稍等一下" else "引擎没有在跑", bad = true)
             return
@@ -114,14 +244,21 @@ class HermesChat(var sessionId: String) {
 
         val sent = pendingAttachments.toList()
         pendingAttachments.clear()
-        say(text, sent.map { it.path })
+        val files = pendingFiles.toList()
+        pendingFiles.clear()
+        val body = if (files.isEmpty()) text else buildString {
+            if (text.isNotEmpty()) append(text).append("\n\n")
+            append("【附件】已放进工作区，可以直接读取：\n")
+            files.forEach { append("- ").append(it.relative).append("（").append(sizeText(it.size)).append("）\n") }
+        }.trim()
+        say(body, sent.map { it.path })
         busy = true
         sawText = false
         sawThought = false
 
         val started = HermesSessionClient.startTurn(
             sessionId = sessionId,
-            text = text,
+            text = body,
             onEvent = { event -> onEvent(event) },
             onDone = { reason -> ui { finish(reason) } },
             attachments = sent
@@ -189,10 +326,12 @@ class HermesChat(var sessionId: String) {
                         args = shortJson(data?.opt("arguments")),
                         result = "",
                         failed = false,
-                        done = false
+                        done = false,
+                        raw = data?.opt("arguments")?.toString().orEmpty()
                     )
                 )
                 if (callId.isNotEmpty()) openCalls[callId] = items.lastIndex
+                log("工具", HermesTools.label(name) + " · " + HermesTools.describe(name, data?.opt("arguments")))
             }
 
             "tool/result" -> {
@@ -212,7 +351,19 @@ class HermesChat(var sessionId: String) {
                 }
             }
 
-            "todo/write" -> upsertTodo(data)
+            "todo/write" -> {
+                upsertTodo(data)
+                log("待办", "更新了待办清单")
+            }
+
+            "subagent/catalog" -> {
+                val child = data?.optString("childId").orEmpty()
+                val label = data?.optString("label").orEmpty()
+                if (child.isNotEmpty() && label.isNotEmpty()) {
+                    upsertSubagent(child) { it.copy(label = label) }
+                }
+                log("子智能体", if (label.isNotEmpty()) "登记 · $label" else "登记")
+            }
 
             "compaction/start" -> upsertCompact("start", "正在整理上下文…")
             "compaction/prune" -> upsertCompact("prune", "裁掉了 " + (data?.optInt("count", 0) ?: 0) + " 条工具结果")
@@ -227,7 +378,10 @@ class HermesChat(var sessionId: String) {
 
             "session/title" -> {
                 val t = data?.optString("title").orEmpty()
-                if (t.isNotEmpty()) items.add(HermesItem.Title(nextId(), t))
+                if (t.isNotEmpty()) {
+                    title = t
+                    items.add(HermesItem.Title(nextId(), t))
+                }
             }
 
             "approval/asked" -> items.add(
@@ -264,7 +418,10 @@ class HermesChat(var sessionId: String) {
             "llm/retry" -> {
                 val retry = data?.optInt("retry", 0) ?: 0
                 val max = data?.optInt("maxRetries", 0) ?: 0
-                if (retry > 0 && max > 0) note("模型请求重试 $retry/$max")
+                if (retry > 0 && max > 0) {
+                    note("模型请求重试 $retry/$max")
+                    log("重试", "$retry/$max")
+                }
             }
 
             "turn/end" -> {
@@ -279,6 +436,7 @@ class HermesChat(var sessionId: String) {
                     "error" -> "请求失败" + if (detail.isNotEmpty()) "：$detail" else ""
                     else -> "回合结束：$kind"
                 }
+                if (tip.isNotEmpty()) log("回合", tip)
                 finish(tip)
             }
         }
@@ -376,15 +534,6 @@ class HermesChat(var sessionId: String) {
     }
 
     private val openCalls = HashMap<String, Int>()
-
-    private val typedIds = HashSet<Int>()
-
-    /** The UI reports a reply once its characters have been revealed. */
-    fun isTyped(id: Int): Boolean = typedIds.contains(id)
-
-    fun markTyped(id: Int) {
-        typedIds.add(id)
-    }
 
     private fun closeThought() {
         val idx = items.indexOfLast { it is HermesItem.Thought && !it.done }

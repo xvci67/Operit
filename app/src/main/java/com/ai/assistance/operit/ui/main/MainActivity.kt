@@ -55,7 +55,6 @@ import com.ai.assistance.operit.ui.features.startup.screens.PluginLoadingState
 import com.ai.assistance.operit.ui.features.startup.screens.LocalPluginLoadingState
 import com.ai.assistance.operit.ui.features.startup.screens.PluginLoadingStateRegistry
 import com.ai.assistance.operit.ui.theme.OperitTheme
-import com.ai.assistance.operit.ui.hermes.HermesSplash
 import com.ai.assistance.operit.ui.common.displays.VirtualDisplayOverlay
 import com.ai.assistance.operit.util.AnrMonitor
 import com.ai.assistance.operit.util.LocaleUtils
@@ -82,35 +81,8 @@ class MainActivity : ComponentActivity() {
 
     // ======== 屏幕方向变更状态 ========
     private var showOrientationChangeDialog by mutableStateOf(false)
-    /** Hermes：冷启动动画是否已播过（Activity 存活期内只播一次，进程重启自然重置）。 */
-    private var hermesSplashDone by mutableStateOf(false)
-    /** Hermes：主界面初始化是否完成；未完成时只组合轻量启动页，不组合整个 OperitApp。 */
-    private var hermesBootReady by mutableStateOf(false)
-    /** 协议/配置完成前不播放“飞向聊天页左上角”，避免承诺一个尚不存在的目的地。 */
-    private var hermesOnboardingFinished by mutableStateOf(false)
-    /** Hermes：开屏欢迎页是否已看过（只在新装首次启动出现一次）。 */
-    private var hermesWelcomeSeen by mutableStateOf(false)
-    /** Hermes：鲸鱼已落到左上角图标位置 —— 这时才开始组合 App 树，做 300ms 交接。 */
-    private var hermesSplashLanded by mutableStateOf(false)
-    /**
-     * Hermes：进入"加载阶段"就开始组合主界面。
-     *
-     * 以前要等鲸鱼落地（2850ms）才组合，结果"加载"这件事发生在启动层退底色之后，
-     * 露出的就是还没画完的主界面 —— 真机看到的是黑屏/发暗。
-     * 现在改成：文字退完（2180ms）就开始组合，启动层用不透明底色压住它，
-     * 等它真正画出来（onPlaced）鲸鱼才起飞。
-     */
-    private var hermesComposeApp by mutableStateOf(false)
-    /**
-     * Hermes：组件初始化完成（`toolHandler` 等已赋值）。
-     *
-     * 主界面必须等它：`OperitApp` 组合时会读 `toolHandler`，提前组合会抛
-     * `lateinit property toolHandler has not been initialized`
-     * （真机"过完引导再进入"时必现）。
-     */
+    /** 组件初始化完成（`toolHandler` 等已赋值），主界面要等它。 */
     private var hermesComponentsReady by mutableStateOf(false)
-    /** Hermes：App 树已经摆上屏幕（onPlaced）。启动层等它出了第一帧才退底色。 */
-    private var hermesAppDrawn by mutableStateOf(false)
 
     private var lastOrientation: Int? = null
 
@@ -242,8 +214,6 @@ class MainActivity : ComponentActivity() {
             // 老用户没有新 marker 时补写一次，保证“引导只走一次”。
             HermesOnboardingStore.markDone(this)
         }
-        hermesOnboardingFinished = HermesOnboardingStore.isDone(this) || alreadyConfigured
-        hermesWelcomeSeen = HermesOnboardingStore.isWelcomeSeen(this)
         setAppContent()
 
         lifecycleScope.launch {
@@ -283,8 +253,8 @@ class MainActivity : ComponentActivity() {
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Hermes UI initialization failed", e)
             } finally {
-                // 非关键初始化不能把启动页永久挂住；主界面先出来，更新检查随后跑。
-                hermesBootReady = true
+                // 非关键初始化不能把主界面永久挂住；主界面先出来，更新检查随后跑。
+                hermesComponentsReady = true
             }
 
             // 初始化并设置更新管理器（不再阻塞启动页）
@@ -636,7 +606,6 @@ class MainActivity : ComponentActivity() {
         val permissionLevel = androidPermissionPreferences.getPreferredPermissionLevel()
         AppLogger.d(TAG, "当前权限级别: $permissionLevel")
         showPermissionGuide = permissionLevel == null
-        hermesOnboardingFinished = permissionLevel != null
         AppLogger.d(
                 TAG,
                 "权限级别检查: 已设置=${!showPermissionGuide}, 将${if(showPermissionGuide) "" else "不"}显示权限引导界面"
@@ -684,33 +653,13 @@ class MainActivity : ComponentActivity() {
 
     // ======== 设置应用内容 ========
     private fun setAppContent() {
-        // 重新 setContent 会重建整棵树，但启动层的时钟是墙钟 + 进程级原点，
-        // 重建只会"接着播"，不会重播，所以这里不再需要"落地即完成"的闸门
-        // （那个闸门会把落地后停在图标上的 0.5 秒砍掉，看起来就是没飞到）。
         setContent {
             Box(modifier = Modifier.fillMaxSize()) {
-            // 兜底：启动层再怎么出问题，也必须在几秒内把主界面放出来，绝不允许黑屏到底。
-            // 正常时序（3.4s 完成）下这两条都不会触发。
-            LaunchedEffect(Unit) {
-                delay(6000)
-                hermesComposeApp = true
-                if (!hermesSplashLanded) hermesSplashLanded = true
-                delay(3000)
-                if (!hermesSplashDone) hermesSplashDone = true
-            }
-            if (hermesComponentsReady || hermesSplashLanded || hermesSplashDone) {
+            if (hermesComponentsReady) {
             OperitTheme {
-                Box(modifier = Modifier.onPlaced { hermesAppDrawn = true }) {
-                        if (!hermesWelcomeSeen) {
-                            com.ai.assistance.operit.ui.hermes.HermesWelcomeScreen(
-                                    onStart = {
-                                        HermesOnboardingStore.markWelcomeSeen(this@MainActivity)
-                                        hermesWelcomeSeen = true
-                                    }
-                            )
-                        }
+                Box {
                         // 检查是否需要显示用户协议
-                        else if (!agreementPreferences.isAgreementAccepted()) {
+                        if (!agreementPreferences.isAgreementAccepted()) {
                             AgreementScreen(
                                     onAgreementAccepted = {
                                         agreementPreferences.acceptCurrentAgreement()
@@ -733,7 +682,6 @@ class MainActivity : ComponentActivity() {
                             PermissionGuideScreen(
                                     onComplete = {
                                         showPermissionGuide = false
-                                        hermesOnboardingFinished = true
                                         HermesOnboardingStore.markDone(this@MainActivity)
                                         // 权限设置完成后，启动插件加载并更新内容
                                         startPluginLoading()
@@ -818,19 +766,7 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
-            }
-            // 启动层压在最上面：鲸鱼已落在图标位置，这里只退底色。
-            // 首次启动要显示欢迎页时直接跳过启动动画，避免两个品牌动画叠在一起。
-            if (!hermesSplashDone && hermesWelcomeSeen) {
-                HermesSplash(
-                        flyToHeader = hermesOnboardingFinished,
-                        hold = !hermesBootReady,
-                        appReady = hermesAppDrawn,
-                        onLoading = { hermesComposeApp = true },
-                        onLanded = { hermesSplashLanded = true },
-                        onFinished = { hermesSplashDone = true }
-                )
-            }
+                }
             }
         }
     }

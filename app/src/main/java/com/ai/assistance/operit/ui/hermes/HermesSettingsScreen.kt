@@ -63,8 +63,6 @@ fun HermesSettingsScreen(
     onSaveKey: (String) -> Unit,
     onSaveModel: (String) -> Unit,
     onSaveBaseUrl: (String) -> Unit,
-    onSavePermission: (String) -> Unit,
-    onSaveMode: (String) -> Unit,
     onSaveEffort: (String) -> Unit = {},
     onSaveMaxTokens: (Int) -> Unit = {},
     onRestart: () -> Unit,
@@ -221,35 +219,6 @@ fun HermesSettingsScreen(
                 onSaveMaxTokens(maxTokens.toIntOrNull() ?: 0)
                 note = "最大长度已保存，重启引擎后生效"
             }
-        )
-
-        Spacer(Modifier.height(22.dp))
-        GroupTitle("手机权限", c)
-
-        HermesChoice(
-            options = listOf(
-                Triple("STANDARD", "普通", "只能看，不能操作"),
-                Triple("ACCESSIBILITY", "无障碍", "能看屏、点按、滑屏"),
-                Triple("ROOT", "Root", "全部能力")
-            ),
-            selected = state.permission,
-            c = c,
-            onSelect = { onSavePermission(it) }
-        )
-
-        Spacer(Modifier.height(22.dp))
-        GroupTitle("DSHA 模式", c)
-
-        HermesChoice(
-            options = listOf(
-                Triple("plan", "创造模式", "先出方案再动手"),
-                Triple("read-only", "只读", "能看不能改"),
-                Triple("workspace-write", "工作区可写", "能改工作区"),
-                Triple("danger-full-access", "完全访问", "什么都能做")
-            ),
-            selected = state.mode,
-            c = c,
-            onSelect = { onSaveMode(it) }
         )
 
         Spacer(Modifier.height(26.dp))

@@ -334,9 +334,9 @@ fun AppContent(
                             }
                         ) {
                             if (!canGoBack && !useTabletLayout) {
-                                // 鲸鱼就是菜单按钮：点击位置和抽屉逻辑与原三横线完全一致。
+                                // 图标就是菜单按钮：点击位置和抽屉逻辑与原三横线完全一致。
                                 Image(
-                                    painter = painterResource(id = R.drawable.whale_alpha),
+                                    painter = painterResource(id = R.drawable.hermes_glyph),
                                     contentDescription = stringResource(id = R.string.menu),
                                     modifier = Modifier.size(26.dp),
                                     colorFilter = ColorFilter.tint(appBarContentColor)

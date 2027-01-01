@@ -37,6 +37,13 @@ object HermesSessionClient {
 
     private val connectionEpoch = java.util.concurrent.atomic.AtomicLong(0)
 
+    /**
+     * Receives every notification that is not addressed to a live turn: subagent start/finish
+     * and the events of child sessions. Runs on the reader thread.
+     */
+    @Volatile
+    var listener: ((String, JSONObject) -> Unit)? = null
+
     fun isReady(): Boolean = ready
 
     /** Changes every time a fresh engine process is attached. */
@@ -166,12 +173,14 @@ object HermesSessionClient {
             return
         }
         val method = obj.optString("method")
-        if (method != "session.event" && method != "session.status") return
+        if (method.isEmpty()) return
         val params = obj.optJSONObject("params") ?: return
         val sessionId = params.optString("sessionId")
-        if (sessionId.isEmpty()) return
-        val turn = turns[sessionId] ?: return
-        if (turn.finished) return
+        val turn = if (sessionId.isEmpty()) null else turns[sessionId]
+        if (turn == null || turn.finished) {
+            runCatching { listener?.invoke(method, params) }
+            return
+        }
         if (method == "session.status") {
             val status = params.optString("status")
             if (status == "idle" || status == "ready") {

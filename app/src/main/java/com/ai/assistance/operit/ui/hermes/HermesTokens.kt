@@ -6,28 +6,46 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/**
+ * Design tokens. The app is a near-black surface with one blue accent; the values below are
+ * the ones the approved design uses, so the phone and the preview read the same.
+ */
 object HermesTokens {
 
     object Palette {
+        // surfaces
         val bg = Color(0xFF0B0C0E)
         val bgDeep = Color(0xFF07080A)
-        val bgGlow = Color(0xFF111316)
+        val bgGlow = Color(0xFF101113)
         val surface = Color(0xFF111316)
         val surfaceHigh = Color(0xFF181A1E)
         val surfacePress = Color(0xFF202327)
+        val panel = Color(0xFF15161A)
+        val panel2 = Color(0xFF1B1C20)
+        val panel3 = Color(0xFF24262B)
+
+        // hairlines
         val outline = Color(0xFF25282D)
         val outlineStrong = Color(0xFF33373D)
-        val text = Color(0xFFECEEF2)
-        val textSecondary = Color(0xFFA2A8B2)
-        val textMuted = Color(0xFF6A7079)
-        val textFaint = Color(0xFF454A52)
-        val primary = Color(0xFF4D8DFF)
-        val primaryHi = Color(0xFF7FB0FF)
+        val line = Color.White.copy(alpha = 0.06f)
+        val line2 = Color.White.copy(alpha = 0.10f)
+        val line3 = Color.White.copy(alpha = 0.17f)
+
+        // text
+        val text = Color(0xFFECEEF1)
+        val textSecondary = Color(0xFFA2A7AF)
+        val textMuted = Color(0xFF6D727B)
+        val textFaint = Color(0xFF4A4E56)
+
+        // accent
+        val primary = Color(0xFF4C7DFF)
+        val primaryHi = Color(0xFF86A8FF)
         val primaryDeep = Color(0xFF132038)
         val primaryLine = Color(0xFF2A4B85)
-        val accent = Color(0xFF7FB0FF)
-        val danger = Color(0xFFE5534B)
-        val success = Color(0xFF3FB27F)
+        val blueWash = Color(0xFF4C7DFF).copy(alpha = 0.14f)
+        val accent = Color(0xFF86A8FF)
+        val danger = Color(0xFFE05A52)
+        val success = Color(0xFF46B37F)
 
         val glassFillTop = Color.White.copy(alpha = 0.065f)
         val glassFillBottom = Color.White.copy(alpha = 0.028f)
@@ -36,18 +54,6 @@ object HermesTokens {
         val glassStrokeBottom = Color.White.copy(alpha = 0.045f)
 
         val pressOverlay = Color.White.copy(alpha = 0.06f)
-    }
-
-    object Light {
-        val bg = Color(0xFFF1F1EE)
-        val surface = Color(0xFFFAFAF8)
-        val surfaceHigh = Color(0xFFE6E6E1)
-        val outline = Color(0xFFD0D0C9)
-        val text = Color(0xFF1C1C1E)
-        val textSecondary = Color(0xFF62636A)
-        val textMuted = Color(0xFF8A8B91)
-        val primary = Color(0xFF2F7CF6)
-        val danger = Color(0xFFC73832)
     }
 
     /** Every colour role the chat surface needs, in one value class. */
@@ -71,45 +77,29 @@ object HermesTokens {
     )
 
     private val darkColors = Colors(
-        bg = Color(0xFF0B0C0E),
-        bgDeep = Color(0xFF07080A),
-        surface = Color(0xFF111316),
-        surfaceHigh = Color(0xFF181A1E),
-        outline = Color(0xFF25282D),
-        outlineStrong = Color(0xFF33373D),
-        text = Color(0xFFECEEF2),
-        textSecondary = Color(0xFFA2A8B2),
-        textMuted = Color(0xFF6A7079),
-        textFaint = Color(0xFF454A52),
-        primary = Color(0xFF4D8DFF),
-        primaryHi = Color(0xFF7FB0FF),
-        primaryDeep = Color(0xFF132038),
-        primaryLine = Color(0xFF2A4B85),
-        danger = Color(0xFFE5534B),
-        success = Color(0xFF3FB27F)
+        bg = Palette.bg,
+        bgDeep = Palette.bgDeep,
+        surface = Palette.surface,
+        surfaceHigh = Palette.surfaceHigh,
+        outline = Palette.outline,
+        outlineStrong = Palette.outlineStrong,
+        text = Palette.text,
+        textSecondary = Palette.textSecondary,
+        textMuted = Palette.textMuted,
+        textFaint = Palette.textFaint,
+        primary = Palette.primary,
+        primaryHi = Palette.primaryHi,
+        primaryDeep = Palette.primaryDeep,
+        primaryLine = Palette.primaryLine,
+        danger = Palette.danger,
+        success = Palette.success
     )
 
-    private val lightColors = Colors(
-        bg = Color(0xFFF4F6FA),
-        bgDeep = Color(0xFFEAEDF3),
-        surface = Color(0xFFFFFFFF),
-        surfaceHigh = Color(0xFFE8ECF3),
-        outline = Color(0xFFD5DBE6),
-        outlineStrong = Color(0xFFB9C2D1),
-        text = Color(0xFF12161C),
-        textSecondary = Color(0xFF49525F),
-        textMuted = Color(0xFF76808E),
-        textFaint = Color(0xFFA3ACB9),
-        primary = Color(0xFF2F7CF6),
-        primaryHi = Color(0xFF1D5FCC),
-        primaryDeep = Color(0xFFE2ECFF),
-        primaryLine = Color(0xFF9CC0FA),
-        danger = Color(0xFFC73832),
-        success = Color(0xFF2E9E6B)
-    )
-
-    /** Dark theme by default; the light set follows the system setting. */
-    fun colors(dark: Boolean): Colors = if (dark) darkColors else lightColors
+    /**
+     * The design is dark only. The parameter stays so existing call sites compile; the light
+     * set was dropped because every approved screen is drawn on the near-black surface.
+     */
+    fun colors(dark: Boolean = true): Colors = darkColors
 
     object Radius {
         val xs: Dp = 8.dp
@@ -143,6 +133,7 @@ object HermesTokens {
         val standard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
         val decelerate: Easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)
         val spring: Easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+        val out: Easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
         const val DUR_FAST = 120
         const val DUR_BASE = 220
@@ -150,4 +141,11 @@ object HermesTokens {
 
         const val PRESS_SCALE = 0.97f
     }
+}
+
+/** Mark geometry shared by the splash (which lands on it) and the bars that own it. */
+object HermesMark {
+    const val ASPECT = 524f / 768f
+    val width: Dp = 26.dp
+    val height: Dp = 26.dp * ASPECT
 }

@@ -7,8 +7,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
@@ -37,10 +40,16 @@ class HermesShellActivity : ComponentActivity() {
         HermesSettingsState(apiKey = "", model = "", permission = "STANDARD", mode = "danger-full-access")
     )
 
-    /** 0 欢迎页 · 1 首次引导 · 2 主界面 */
+    /** 0 引导 · 1 密钥 · 2 主界面 */
     private var stage by mutableStateOf(0)
 
+    /** 每次回到前台加一，权限状态据此刷新。 */
+    private var resumeTick by mutableIntStateOf(0)
+
     private var splashDone by mutableStateOf(false)
+
+    /** 开机动画播完后加一，对话页的入场动画从这时开始。 */
+    private var enterTick by mutableIntStateOf(0)
 
     private var foreground by mutableStateOf(false)
 
@@ -55,9 +64,9 @@ class HermesShellActivity : ComponentActivity() {
         settings = readSettings()
 
         stage = when {
-            HermesOnboardingStore.isDone(this) -> 2
-            HermesOnboardingStore.isWelcomeSeen(this) -> 1
-            else -> 0
+            !HermesOnboardingStore.isDone(this) -> 0
+            !HermesOnboardingStore.isKeySeen(this) -> 1
+            else -> 2
         }
 
         chat.onTurnEnd = { reason ->
@@ -81,19 +90,20 @@ class HermesShellActivity : ComponentActivity() {
                 }
             }
 
-            when {
-                stage == 0 -> HermesWelcomeScreen(
-                    onStart = {
-                        HermesOnboardingStore.markWelcomeSeen(this)
+            when (stage) {
+                0 -> HermesOnboardingScreen(
+                    resumeTick = resumeTick,
+                    onDone = {
+                        settings = readSettings()
                         stage = 1
                     }
                 )
 
-                stage == 1 -> HermesOnboardingScreen(
-                    onSetPermission = { HermesSettingsStore.setPermission(this, it) },
-                    onSaveKey = { HermesSettingsStore.setKey(this, it) },
-                    onFinish = {
-                        HermesOnboardingStore.markDone(this)
+                1 -> HermesKeyScreen(
+                    initialKey = settings.apiKey,
+                    onEnter = { key ->
+                        HermesSettingsStore.setKey(this, key)
+                        HermesOnboardingStore.markKeySeen(this)
                         settings = readSettings()
                         stage = 2
                     }
@@ -104,6 +114,8 @@ class HermesShellActivity : ComponentActivity() {
                     engineAlive = engineAlive,
                     channelReady = channelReady,
                     settings = settings,
+                    resumeTick = resumeTick,
+                    enterTick = enterTick,
                     onSaveKey = { k ->
                         HermesSettingsStore.setKey(this, k)
                         settings = readSettings()
@@ -114,10 +126,6 @@ class HermesShellActivity : ComponentActivity() {
                     },
                     onSaveBaseUrl = { u ->
                         HermesSettingsStore.setBaseUrl(this, u)
-                        settings = readSettings()
-                    },
-                    onSavePermission = { p ->
-                        HermesSettingsStore.setPermission(this, p)
                         settings = readSettings()
                     },
                     onSaveMode = { m ->
@@ -137,10 +145,27 @@ class HermesShellActivity : ComponentActivity() {
             }
 
             if (!splashDone) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars
+                    .asPaddingValues().calculateTopPadding()
+                val (center, onChat) = if (stage == 0) {
+                    HermesOnboardingLayout.markCenterX to HermesOnboardingLayout.markCenterY
+                } else {
+                    HermesChatLayout.markCenterX to HermesChatLayout.markCenterY
+                }
+                val landing = with(density) {
+                    androidx.compose.ui.geometry.Offset(
+                        center.toPx(),
+                        statusTop.toPx() + onChat.toPx()
+                    )
+                }
                 HermesSplash(
-                    flyToHeader = stage == 2,
-                    appReady = true,
-                    onFinished = { splashDone = true }
+                    landing = landing,
+                    landingWidth = with(density) { HermesMark.width.toPx() },
+                    onFinished = {
+                        splashDone = true
+                        enterTick += 1
+                    }
                 )
             }
         }
@@ -160,6 +185,7 @@ class HermesShellActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         foreground = true
+        resumeTick += 1
         HermesNotifier.clear(this)
     }
 
