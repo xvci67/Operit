@@ -533,6 +533,14 @@ android {
 //    }
 }
 
+// Robolectric 的图形测试要用 java.nio 的 zip 文件系统去解压原生库，这会顺带加载
+// classpath 上所有的 FileSystemProvider。terminal 模块带来的 sshd-sftp 提供了一个，
+// 但它在 Robolectric 的沙箱里实例化会抛异常，导致原生库解压失败、整批界面测试全挂。
+// 单元测试用不到 SFTP，直接把它从测试运行时去掉。
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "org.apache.sshd", module = "sshd-sftp")
+}
+
 val signRotatedReleaseApk by tasks.registering {
     description = "Signs the Release APK with the legacy V2 signer and rotated V3 signer."
     group = "distribution"
