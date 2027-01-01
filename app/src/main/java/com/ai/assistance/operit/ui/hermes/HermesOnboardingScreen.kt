@@ -514,7 +514,8 @@ private fun PermRow(
     }
 }
 
-private val LEGAL: List<Pair<String?, String>> = listOf(
+/** 协议正文：小标题为 (文字, null)，条款为 (null, 文字)。 */
+private val LEGAL: List<Pair<String?, String?>> = listOf(
     "一、服务说明" to null,
     null to "1. 本应用是运行在用户手机上的本地客户端，核心功能由在本机运行的开源智能体内核提供。",
     null to "2. 本应用通过用户配置的模型服务发起请求，对话内容会发送至用户所选择的服务商。",
